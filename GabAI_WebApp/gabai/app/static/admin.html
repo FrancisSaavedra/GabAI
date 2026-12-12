@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GabAI — Administrator Dashboard</title>
+  <link rel="stylesheet" href="/static/css/design-system.css" />
+  <link rel="stylesheet" href="/static/css/portal.css" />
+</head>
+<body>
+  <header class="portal-header">
+    <div>
+      <div class="portal-brand-title">GabAI &mdash; Administrator Console</div>
+      <div id="admin-user-info" class="portal-brand-sub">Loading...</div>
+    </div>
+    <nav class="portal-nav">
+      <a href="/" class="btn btn-outline btn-sm">Resident Kiosk</a>
+      <a href="/staff" class="btn btn-secondary btn-sm">Staff Review</a>
+      <button type="button" id="admin-logout-btn" class="btn btn-outline btn-sm">Sign Out</button>
+    </nav>
+  </header>
+
+  <main class="portal-shell">
+    <div id="admin-banner" class="alert alert-success hidden" role="status"></div>
+    <div id="admin-error" class="alert alert-error hidden" role="alert"></div>
+
+    <div class="portal-tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="overview">Reports &amp; Cleanup</button>
+      <button type="button" class="tab-btn" data-tab="users">Staff Accounts</button>
+      <button type="button" class="tab-btn" data-tab="templates">Form Templates &amp; Fields</button>
+      <button type="button" class="tab-btn" data-tab="requirements">Requirements</button>
+      <button type="button" class="tab-btn" data-tab="labels">Language &amp; Labels</button>
+      <button type="button" class="tab-btn" data-tab="audit">Audit Logs</button>
+    </div>
+
+    <!-- 1. OVERVIEW & REPORTS -->
+    <section id="tab-overview">
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label">Total Sessions</div><div class="kpi-value" id="rep-total">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Purged (Privacy)</div><div class="kpi-value" id="rep-purged">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Validation Flags</div><div class="kpi-value" id="rep-flags">0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Avg Resident Rating</div><div class="kpi-value" id="rep-rating">—</div></div>
+      </div>
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2 style="margin: 0;">Aggregated Usage &amp; Privacy Retention Cleanup</h2>
+          <button type="button" id="btn-run-cleanup" class="btn btn-danger btn-sm">Run Expired Session Cleanup Now</button>
+        </div>
+        <div id="reports-breakdown" class="portal-form-grid"></div>
+      </div>
+    </section>
+
+    <!-- 2. STAFF ACCOUNTS -->
+    <section id="tab-users" class="panel-card hidden">
+      <div class="panel-header">
+        <h2 style="margin: 0;">Staff &amp; Admin Accounts</h2>
+      </div>
+      <form id="create-user-form" style="margin-bottom: 24px; padding-bottom: 18px; border-bottom: 2px solid var(--color-border);">
+        <div class="portal-form-grid">
+          <div class="form-group"><label for="new-username">Username</label><input id="new-username" class="input-md" required /></div>
+          <div class="form-group"><label for="new-fullname">Full Name</label><input id="new-fullname" class="input-md" required /></div>
+          <div class="form-group"><label for="new-email">Email</label><input id="new-email" type="email" class="input-md" /></div>
+          <div class="form-group"><label for="new-password">Password (min 8 chars)</label><input id="new-password" type="password" minlength="8" class="input-md" required /></div>
+          <div class="form-group">
+            <label for="new-role">Role</label>
+            <select id="new-role" class="select-md">
+              <option value="staff">Staff</option>
+              <option value="admin">Administrator</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Create Account</button>
+      </form>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Username</th><th>Full Name</th><th>Role</th><th>Status</th><th>Last Login</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="users-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 3. FORM TEMPLATES & FIELDS -->
+    <section id="tab-templates" class="hidden">
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2 style="margin: 0;">Form Templates (Form 1A / 2A / 3A)</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Code</th><th>Name</th><th>Version</th><th>Paper</th><th>Type</th><th>Fields</th><th>Official PDF Upload</th><th>Manage Fields</th></tr>
+            </thead>
+            <tbody id="templates-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="fields-editor-card" class="panel-card hidden">
+        <div class="panel-header">
+          <h2 id="fields-editor-title" style="margin: 0;">Template Fields</h2>
+        </div>
+        <form id="field-form" style="margin-bottom: 22px; padding-bottom: 18px; border-bottom: 2px solid var(--color-border);">
+          <input type="hidden" id="edit-field-id" value="" />
+          <div class="portal-form-grid">
+            <div class="form-group"><label for="fld-key">Field Key (snake_case)</label><input id="fld-key" class="input-md" required /></div>
+            <div class="form-group"><label for="fld-type">Field Type</label>
+              <select id="fld-type" class="select-md">
+                <option value="text">text</option>
+                <option value="date">date</option>
+                <option value="select">select</option>
+                <option value="number">number</option>
+                <option value="phone">phone</option>
+                <option value="address">address</option>
+              </select>
+            </div>
+            <div class="form-group"><label for="fld-order">Question Order</label><input id="fld-order" type="number" min="1" value="1" class="input-md" required /></div>
+            <div class="form-group"><label for="fld-label-fil">Label (Filipino)</label><input id="fld-label-fil" class="input-md" required /></div>
+            <div class="form-group"><label for="fld-label-en">Label (English)</label><input id="fld-label-en" class="input-md" required /></div>
+            <div class="form-group"><label for="fld-required">Required / Confirm</label>
+              <div style="display: flex; gap: 14px; align-items: center; min-height: 48px;">
+                <label><input type="checkbox" id="fld-required" checked /> Required</label>
+                <label><input type="checkbox" id="fld-confirm" checked /> Require Confirm</label>
+              </div>
+            </div>
+          </div>
+          <div class="portal-form-grid">
+            <div class="form-group"><label for="fld-q-fil">Filipino Question</label><textarea id="fld-q-fil" class="textarea-md" required></textarea></div>
+            <div class="form-group"><label for="fld-q-en">English Question</label><textarea id="fld-q-en" class="textarea-md" required></textarea></div>
+            <div class="form-group"><label for="fld-rules">Validation Rules (JSON)</label><textarea id="fld-rules" class="textarea-md">{}</textarea></div>
+            <div class="form-group"><label for="fld-pdf">PDF Coordinates (JSON: page, x, y, width, font_size)</label><textarea id="fld-pdf" class="textarea-md">{"page":1,"x":235,"y":500,"width":320,"font_size":10.5}</textarea></div>
+          </div>
+          <div style="display: flex; gap: 10px;">
+            <button type="submit" class="btn btn-primary btn-sm">Save Field</button>
+            <button type="button" id="btn-reset-field-form" class="btn btn-outline btn-sm">Clear / New Field</button>
+          </div>
+        </form>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Order</th><th>Key</th><th>Type</th><th>Filipino Question</th><th>Rules</th><th>PDF Pos</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="fields-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. REQUIREMENTS -->
+    <section id="tab-requirements" class="panel-card hidden">
+      <div class="panel-header"><h2 style="margin: 0;">Document Requirements Checklist</h2></div>
+      <form id="req-form" style="margin-bottom: 22px; padding-bottom: 18px; border-bottom: 2px solid var(--color-border);">
+        <input type="hidden" id="edit-req-id" value="" />
+        <div class="portal-form-grid">
+          <div class="form-group"><label for="req-doc-type">Document Type</label><select id="req-doc-type" class="select-md"></select></div>
+          <div class="form-group"><label for="req-order">Sort Order</label><input id="req-order" type="number" min="1" value="1" class="input-md" required /></div>
+          <div class="form-group"><label for="req-title-fil">Title (Filipino)</label><input id="req-title-fil" class="input-md" required /></div>
+          <div class="form-group"><label for="req-title-en">Title (English)</label><input id="req-title-en" class="input-md" required /></div>
+        </div>
+        <div class="portal-form-grid">
+          <div class="form-group"><label for="req-det-fil">Details (Filipino)</label><textarea id="req-det-fil" class="textarea-md" required></textarea></div>
+          <div class="form-group"><label for="req-det-en">Details (English)</label><textarea id="req-det-en" class="textarea-md" required></textarea></div>
+        </div>
+        <div style="margin-bottom: 14px;">
+          <label><input type="checkbox" id="req-placeholder" /> Mark as Placeholder Content (uncheck once verified by CCRO)</label>
+        </div>
+        <div style="display: flex; gap: 10px;">
+          <button type="submit" class="btn btn-primary btn-sm">Save Requirement</button>
+          <button type="button" id="btn-reset-req-form" class="btn btn-outline btn-sm">Clear</button>
+        </div>
+      </form>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Doc Type</th><th>Order</th><th>Title (Filipino)</th><th>Placeholder?</th><th>Actions</th></tr></thead>
+          <tbody id="reqs-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. LANGUAGE & LABELS -->
+    <section id="tab-labels" class="panel-card hidden">
+      <div class="panel-header"><h2 style="margin: 0;">Supported Language &amp; UI Labels</h2></div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Key</th><th>Filipino Text</th><th>English Text</th><th>Save</th></tr></thead>
+          <tbody id="labels-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6. AUDIT LOGS -->
+    <section id="tab-audit" class="panel-card hidden">
+      <div class="panel-header">
+        <h2 style="margin: 0;">System Audit Logs (Non-PII)</h2>
+        <button type="button" id="btn-refresh-audit" class="btn btn-secondary btn-sm">Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Timestamp</th><th>Role</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+          <tbody id="admin-audit-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/js/api-client.js"></script>
+  <script src="/static/js/admin-app.js"></script>
+</body>
+</html>

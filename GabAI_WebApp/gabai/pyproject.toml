@@ -1,0 +1,9 @@
+[project]
+name = "gabai"
+version = "1.0.0"
+description = "GabAI: AI-Powered Voice Assistant for Conversational Form Completion and Document Generation of Civil Registry Requests"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

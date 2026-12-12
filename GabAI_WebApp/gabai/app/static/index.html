@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="fil" data-text-size="normal" data-contrast="standard">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GabAI — City Civil Registrar's Office, Santo Tomas City, Batangas</title>
+  <link rel="stylesheet" href="/static/css/design-system.css" />
+  <link rel="stylesheet" href="/static/css/resident.css" />
+</head>
+<body>
+  <header class="kiosk-header">
+    <div class="kiosk-header-inner">
+      <div class="brand-block">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="8" y1="13" x2="16" y2="13"/>
+            <line x1="8" y1="17" x2="13" y2="17"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">GabAI</div>
+          <div class="brand-subtitle">
+            City Civil Registrar's Office &middot; Santo Tomas City, Batangas
+          </div>
+        </div>
+      </div>
+
+      <div class="segmented-control" role="group" aria-label="Language selection">
+        <button type="button" class="seg-btn" id="lang-fil-btn" data-lang="fil" aria-pressed="true">
+          Filipino
+        </button>
+        <button type="button" class="seg-btn" id="lang-en-btn" data-lang="en" aria-pressed="false">
+          English
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="a11y-toolbar" aria-label="Accessibility controls">
+    <div class="a11y-toolbar-inner">
+      <div class="a11y-group">
+        <span class="a11y-label" id="lbl-text-size">Laki ng Teksto:</span>
+        <div class="segmented-control" role="group" aria-labelledby="lbl-text-size">
+          <button type="button" class="seg-btn" data-size="normal" aria-pressed="true">Normal</button>
+          <button type="button" class="seg-btn" data-size="large" aria-pressed="false">Malaki</button>
+          <button type="button" class="seg-btn" data-size="xlarge" aria-pressed="false">Pinakamalaki</button>
+        </div>
+      </div>
+
+      <div class="a11y-group">
+        <button type="button" class="util-toggle" id="contrast-toggle-btn" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>
+          </svg>
+          <span id="contrast-toggle-label">High Contrast: Sarado</span>
+        </button>
+
+        <button type="button" class="util-toggle" id="tts-toggle-btn" aria-pressed="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          </svg>
+          <span id="tts-toggle-label">Boses: Bukas</span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="kiosk-main">
+    <!-- SCREEN 1: WELCOME -->
+    <section id="screen-welcome" class="kiosk-card" aria-labelledby="welcome-heading">
+      <div class="welcome-eyebrow" id="welcome-eyebrow">CITY CIVIL REGISTRAR'S OFFICE</div>
+      <h1 id="welcome-heading" class="welcome-title">Magandang araw po!</h1>
+      <p id="welcome-subhead" class="welcome-subhead">Maligayang pagdating sa GabAI.</p>
+      <p id="welcome-body" class="welcome-desc">
+        Makakatulong ang GabAI sa pagsagot ng inyong civil registry request form. Gagabayan po kayo sa bawat hakbang.
+      </p>
+
+      <ul class="welcome-highlights">
+        <li>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+          <span id="welcome-pt-1">Isang tanong lamang sa bawat hakbang.</span>
+        </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+          <span id="welcome-pt-2">Maaaring gumamit ng boses o mag-type ng sagot.</span>
+        </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+          <span id="welcome-pt-3">Masusuri at maitatama ang mga sagot bago gawin ang form.</span>
+        </li>
+      </ul>
+
+      <div class="welcome-cta-row">
+        <button type="button" id="btn-start" class="btn btn-primary btn-lg">
+          <span id="btn-start-label">Simulan ang Request</span>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="5" y1="12" x2="19" y2="12"/>
+            <polyline points="12 5 19 12 12 19"/>
+          </svg>
+        </button>
+        <span id="welcome-extra-info" class="welcome-secondary-note">
+          Maaaring magsalita o mag-type ng inyong mga sagot.
+        </span>
+      </div>
+    </section>
+
+    <!-- SCREEN 2A: SELECT DOCUMENT TYPE -->
+    <section id="screen-doc-type" class="kiosk-card hidden" aria-labelledby="doc-type-heading">
+      <h1 id="doc-type-heading">Anong dokumento po ang inyong hihilingin?</h1>
+      <p id="doc-type-desc" class="screen-intro">
+        Piliin ang uri ng sertipiko na nais ninyong kunin sa City Civil Registrar's Office.
+      </p>
+      <div id="doc-type-list" class="choice-grid-3"></div>
+      <div class="nav-actions">
+        <button type="button" id="btn-doc-back" class="btn btn-outline">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"/>
+            <polyline points="12 19 5 12 12 5"/>
+          </svg>
+          <span data-i18n="btn_back">Bumalik</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- SCREEN 2B: SELECT INPUT METHOD -->
+    <section id="screen-input-method" class="kiosk-card hidden" aria-labelledby="input-method-heading">
+      <h1 id="input-method-heading">Paano po ninyo nais sumagot?</h1>
+      <p id="input-method-desc" class="screen-intro">
+        Piliin ang mas komportable para sa inyo. Maaari po ninyo itong palitan anumang oras.
+      </p>
+      <div class="choice-grid-2">
+        <button type="button" id="choose-voice-btn" class="option-card">
+          <div class="option-card-head">
+            <div class="option-card-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="23"/>
+                <line x1="8" y1="23" x2="16" y2="23"/>
+              </svg>
+            </div>
+            <div class="option-card-title" id="voice-card-title">Magsalita</div>
+          </div>
+          <div class="option-card-desc" id="voice-card-desc">
+            Sagutin ang mga tanong gamit ang inyong boses.
+          </div>
+        </button>
+
+        <button type="button" id="choose-text-btn" class="option-card">
+          <div class="option-card-head">
+            <div class="option-card-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="4" width="20" height="16" rx="2"/>
+                <path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 16h8"/>
+              </svg>
+            </div>
+            <div class="option-card-title" id="text-card-title">Mag-type</div>
+          </div>
+          <div class="option-card-desc" id="text-card-desc">
+            I-type ang inyong mga sagot.
+          </div>
+        </button>
+      </div>
+      <div class="nav-actions">
+        <button type="button" id="btn-method-back" class="btn btn-outline">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"/>
+            <polyline points="12 19 5 12 12 5"/>
+          </svg>
+          <span data-i18n="btn_back">Bumalik</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: REQUEST REQUIREMENTS -->
+    <section id="screen-requirements" class="kiosk-card hidden" aria-labelledby="req-heading">
+      <h1 id="req-heading">Mga Kailangan Bago Magsimula</h1>
+      <p id="req-subtitle" class="screen-intro"></p>
+      <div id="req-placeholder-notice" class="alert alert-warning hidden" role="status">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <span id="req-placeholder-text">
+          Paalala: Ito ay pansamantalang sample requirements lamang habang ina-update ang opisyal na listahan ng City Civil Registrar's Office.
+        </span>
+      </div>
+      <div id="req-list" class="req-list"></div>
+      <div id="req-error" class="alert alert-error hidden" role="alert"></div>
+      <div class="nav-actions">
+        <button type="button" id="btn-req-back" class="btn btn-outline">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"/>
+            <polyline points="12 19 5 12 12 5"/>
+          </svg>
+          <span data-i18n="btn_back">Bumalik</span>
+        </button>
+        <button type="button" id="btn-req-continue" class="btn btn-primary btn-lg">
+          <span id="btn-req-continue-label">Magpatuloy</span>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="5" y1="12" x2="19" y2="12"/>
+            <polyline points="12 5 19 12 12 19"/>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- SCREEN 4 & 5: CONVERSATIONAL FORM -->
+    <section id="screen-form" class="kiosk-card hidden" aria-labelledby="question-heading">
+      <div class="form-top-bar">
+        <div class="progress-header">
+          <span id="progress-step-label">Hakbang 1 ng 10</span>
+          <span aria-hidden="true">&middot;</span>
+          <span id="progress-percent-label">10%</span>
+        </div>
+        <div class="mode-switch-inline">
+          <span id="mode-current-label" class="mode-label">Paraan:</span>
+          <div class="segmented-control" role="group" aria-labelledby="mode-current-label">
+            <button type="button" class="seg-btn" id="switch-voice-btn" aria-pressed="true">Magsalita</button>
+            <button type="button" class="seg-btn" id="switch-text-btn" aria-pressed="false">Mag-type</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="10" id="progress-bar-role">
+        <div class="progress-fill" id="progress-fill" style="width: 10%;"></div>
+      </div>
+
+      <div class="question-box">
+        <h1 id="question-heading" class="question-text"></h1>
+        <p id="question-hint" class="question-hint"></p>
+      </div>
+
+      <!-- Voice Interaction Panel -->
+      <div id="voice-panel" class="voice-panel" data-voice-state="ready" aria-live="polite">
+        <div class="voice-panel-row">
+          <div class="voice-status-wrap">
+            <span class="voice-dot" aria-hidden="true"></span>
+            <div>
+              <div id="voice-state-text" class="voice-status-text">Handa na po akong makinig.</div>
+              <div id="voice-fallback-hint" class="voice-sub-hint">
+                Maaari rin po ninyong i-type o itama ang sagot sa ibaba.
+              </div>
+            </div>
+          </div>
+          <button type="button" id="btn-mic-toggle" class="btn btn-primary mic-btn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+              <line x1="8" y1="23" x2="16" y2="23"/>
+            </svg>
+            <span id="btn-mic-label">Pindutin upang magsalita</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Select Choices -->
+      <div id="select-choices-wrap" class="select-options-grid hidden"></div>
+
+      <!-- Editable Answer Input -->
+      <div id="answer-input-wrap">
+        <label for="answer-input" id="answer-input-label" class="answer-label">
+          Ang inyong sagot (maaaring i-edit):
+        </label>
+        <input type="text" id="answer-input" class="input-lg" autocomplete="off" />
+        <div id="date-picker-wrap" class="hidden" style="margin-top: 12px;">
+          <label for="answer-date-picker" id="date-picker-label" class="date-picker-label">
+            O pumili ng petsa sa kalendaryo:
+          </label>
+          <input type="date" id="answer-date-picker" class="input-lg" />
+        </div>
+      </div>
+
+      <!-- Validation Feedback -->
+      <div id="form-feedback-banner" class="alert hidden" role="alert" aria-live="assertive"></div>
+
+      <div class="nav-actions">
+        <div class="nav-actions-left">
+          <button type="button" id="btn-repeat-question" class="btn btn-secondary">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            </svg>
+            <span id="btn-repeat-label">Ulitin ang Tanong</span>
+          </button>
+          <button type="button" id="btn-prev-question" class="btn btn-outline">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="19" y1="12" x2="5" y2="12"/>
+              <polyline points="12 19 5 12 12 5"/>
+            </svg>
+            <span id="btn-prev-label">Bumalik</span>
+          </button>
+        </div>
+        <div class="nav-actions-right">
+          <button type="button" id="btn-confirm-continue" class="btn btn-primary btn-lg">
+            <span id="btn-confirm-label">Kumpirmahin at Magpatuloy</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"/>
+              <polyline points="12 5 19 12 12 19"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 7: REVIEW ANSWERS -->
+    <section id="screen-review" class="kiosk-card hidden" aria-labelledby="review-heading">
+      <h1 id="review-heading">Suriin ang Inyong mga Sagot</h1>
+      <p id="review-instruction" class="screen-intro">
+        Pakisuri po ang inyong mga sagot bago gumawa ng request form.
+      </p>
+      <div id="review-cross-warnings" class="hidden"></div>
+      <div id="review-list" class="summary-list"></div>
+      <div id="review-error" class="alert alert-error hidden" role="alert"></div>
+      <div class="nav-actions">
+        <button type="button" id="btn-review-back" class="btn btn-outline">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"/>
+            <polyline points="12 19 5 12 12 5"/>
+          </svg>
+          <span id="btn-review-back-label">Bumalik at Mag-edit</span>
+        </button>
+        <button type="button" id="btn-generate-pdf" class="btn btn-primary btn-lg">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+          </svg>
+          <span id="btn-generate-label">Generate Request Form</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- SCREEN 8: PDF GENERATION, PREVIEW & PRINT -->
+    <section id="screen-pdf" class="kiosk-card hidden" aria-labelledby="pdf-heading">
+      <div id="pdf-loading" class="alert alert-info hidden" role="status">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <polyline points="12 6 12 12 16 14"/>
+        </svg>
+        <span id="pdf-loading-text">Ginagawa na po ang inyong request form. Sandali lamang po...</span>
+      </div>
+
+      <div id="pdf-ready-view" class="hidden">
+        <div class="alert alert-success" role="status">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+            <polyline points="22 4 12 14.01 9 11.01"/>
+          </svg>
+          <div>
+            <h1 id="pdf-heading" style="color: var(--color-success); margin-bottom: 4px;">
+              Matagumpay na nagawa ang inyong request form!
+            </h1>
+            <div id="pdf-ref-display" style="font-weight: 600; color: var(--color-text);"></div>
+          </div>
+        </div>
+
+        <div class="alert alert-warning" role="note">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <span id="pdf-reminder-text">
+            Dalhin po ang inyong printed form sa City Civil Registrar's Office para sa pagsusuri at beripikasyon ng staff.
+          </span>
+        </div>
+
+        <div class="pdf-actions-row">
+          <a id="btn-view-pdf" href="#" target="_blank" rel="noopener" class="btn btn-secondary">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+            </svg>
+            <span id="btn-view-pdf-label">Tingnan ang PDF</span>
+          </a>
+          <button type="button" id="btn-print-pdf" class="btn btn-primary">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 6 2 18 2 18 9"/>
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+              <rect x="6" y="14" width="12" height="8"/>
+            </svg>
+            <span id="btn-print-pdf-label">I-print ang Form</span>
+          </button>
+        </div>
+
+        <iframe id="pdf-preview-frame" class="pdf-preview-frame" title="Generated Request Form PDF Preview"></iframe>
+
+        <!-- Optional Resident Feedback -->
+        <div class="feedback-box" id="resident-feedback-box">
+          <h2 id="feedback-heading" style="margin-bottom: 4px;">Kumusta po ang paggamit ng GabAI? (Opsyonal)</h2>
+          <div class="feedback-rate-row">
+            <button type="button" class="btn btn-outline btn-sm feedback-rate-btn" data-rating="5" data-ease="Madali">
+              Madali pong gamitin
+            </button>
+            <button type="button" class="btn btn-outline btn-sm feedback-rate-btn" data-rating="3" data-ease="Katamtaman">
+              Katamtaman lang
+            </button>
+            <button type="button" class="btn btn-outline btn-sm feedback-rate-btn" data-rating="1" data-ease="Nahirapan">
+              Medyo nahirapan
+            </button>
+          </div>
+          <label for="resident-feedback-comment" id="feedback-comment-label" class="answer-label">
+            Dagdag na komento o mungkahi (opsyonal):
+          </label>
+          <textarea id="resident-feedback-comment" class="textarea-lg" placeholder="Halimbawa: Malinaw ang tanong..."></textarea>
+          <div style="margin-top: 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <button type="button" id="btn-submit-feedback" class="btn btn-secondary btn-sm">
+              Ipadala ang Feedback
+            </button>
+            <span id="feedback-sent-msg" class="badge badge-success hidden">
+              Salamat po sa inyong feedback!
+            </span>
+          </div>
+        </div>
+
+        <div class="nav-actions">
+          <button type="button" id="btn-finish" class="btn btn-success btn-lg" style="width: 100%;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+            <span id="btn-finish-label">Tapusin at Bumalik sa Simula</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="kiosk-footer">
+    <span>GabAI &middot; City Civil Registrar's Office, Santo Tomas City, Batangas</span>
+    <a href="/login" class="staff-entry-link">Staff / Admin Portal</a>
+  </footer>
+
+  <script src="/static/js/api-client.js"></script>
+  <script src="/static/js/accessibility.js"></script>
+  <script src="/static/js/voice-engine.js"></script>
+  <script src="/static/js/resident-app.js"></script>
+</body>
+</html>

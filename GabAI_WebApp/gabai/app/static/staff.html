@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GabAI — Staff Dashboard</title>
+  <link rel="stylesheet" href="/static/css/design-system.css" />
+  <link rel="stylesheet" href="/static/css/portal.css" />
+</head>
+<body>
+  <header class="portal-header">
+    <div>
+      <div class="portal-brand-title">GabAI &mdash; Staff Dashboard</div>
+      <div id="staff-user-info" class="portal-brand-sub">Loading...</div>
+    </div>
+    <nav class="portal-nav">
+      <a href="/" class="btn btn-outline btn-sm">Resident Kiosk</a>
+      <a href="/admin" id="nav-admin-link" class="btn btn-secondary btn-sm hidden">Admin Portal</a>
+      <button type="button" id="logout-btn" class="btn btn-outline btn-sm">Sign Out</button>
+    </nav>
+  </header>
+
+  <main class="portal-shell">
+    <div class="alert alert-info" role="note" style="margin-top: 0;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="12" y1="16" x2="12" y2="12"/>
+        <line x1="12" y1="8" x2="12.01" y2="8"/>
+      </svg>
+      <span>
+        Reminder: GabAI prepares typed request forms only. Office staff must manually review and verify printed forms and valid IDs at the counter.
+      </span>
+    </div>
+
+    <div class="portal-tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="requests">Request Review</button>
+      <button type="button" class="tab-btn" data-tab="activity">Recent Audit Records</button>
+    </div>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Generated Requests</div>
+        <div class="kpi-value" id="kpi-total">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Awaiting Review</div>
+        <div class="kpi-value" id="kpi-pending">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Reviewed Requests</div>
+        <div class="kpi-value" id="kpi-reviewed">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Needs Correction</div>
+        <div class="kpi-value" id="kpi-correction">0</div>
+      </div>
+    </section>
+
+    <!-- REQUESTS TAB -->
+    <section id="tab-requests" class="panel-card">
+      <div class="panel-header">
+        <h2 style="margin: 0;">Generated Request Forms</h2>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+          <input type="text" id="filter-ref" class="input-md" style="width: 220px;" placeholder="Search Reference No..." />
+          <select id="filter-status" class="select-md" style="width: 200px;">
+            <option value="">All Review Statuses</option>
+            <option value="pending_review">Pending Review</option>
+            <option value="reviewed">Reviewed</option>
+            <option value="needs_correction">Needs Correction</option>
+          </select>
+          <button type="button" id="btn-refresh-requests" class="btn btn-secondary btn-sm">Refresh</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Reference No.</th>
+              <th>Form Type</th>
+              <th>Mode</th>
+              <th>Generated At</th>
+              <th>Review Status</th>
+              <th>Flags</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="requests-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- AUDIT TAB -->
+    <section id="tab-activity" class="panel-card hidden">
+      <div class="panel-header">
+        <h2 style="margin: 0;">Recent Audit Records (Non-PII)</h2>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Actor Role</th>
+              <th>Action</th>
+              <th>Target</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="staff-audit-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- REVIEW MODAL -->
+  <div id="review-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-ref-title">
+    <div class="modal-card">
+      <div class="panel-header">
+        <h2 id="modal-ref-title" style="margin: 0;">Review Request</h2>
+        <button type="button" id="modal-close-btn" class="btn btn-outline btn-sm">Close</button>
+      </div>
+      <div id="modal-body"></div>
+      <div id="modal-error" class="alert alert-error hidden"></div>
+      <form id="staff-review-form" style="margin-top: 18px;">
+        <div class="portal-form-grid">
+          <div class="form-group">
+            <label for="review-status-select">Review Status</label>
+            <select id="review-status-select" class="select-md">
+              <option value="pending_review">Pending Review</option>
+              <option value="reviewed">Reviewed (Verified at Counter)</option>
+              <option value="needs_correction">Needs Correction</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="review-rating-select">Form Quality Rating (Optional)</label>
+            <select id="review-rating-select" class="select-md">
+              <option value="">No rating</option>
+              <option value="5">5 - Excellent</option>
+              <option value="4">4 - Good</option>
+              <option value="3">3 - Fair</option>
+              <option value="2">2 - Needs Improvement</option>
+              <option value="1">1 - Poor</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom: 16px;">
+          <label for="review-notes-input">Staff Notes / Feedback (Do not enter unnecessary PII)</label>
+          <textarea id="review-notes-input" class="textarea-md" placeholder="e.g., Printed copy verified against valid ID."></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Review</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/js/api-client.js"></script>
+  <script src="/static/js/staff-app.js"></script>
+</body>
+</html>
