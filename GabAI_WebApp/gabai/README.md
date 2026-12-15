@@ -107,15 +107,7 @@ To install the official Santo Tomas City Civil Registrar's Office forms:
   to `C:\Users\franc\Downloads\GabAI_DB_Backups\GabAI_backup_2026-12-15.dump` and
   restored into a separate database **`gabai_backup`** (open it in pgAdmin). The
   original `GabAI` database is untouched. This is a point-in-time copy, not a live
-  standby — see the HA runbook for streaming replication.
-- `database/HA_RUNBOOK.md` — streaming-replication setup, monitoring, failure
-  simulation, standby promotion, application reconnection, and failback. A full
-  single-machine failover drill was **executed on 2026-12-15** (see the Execution Log
-  in that file): the standby on port 5433 streamed from the primary, the primary was
-  stopped, the standby was promoted with `pg_promote()`, and the app was reconnected by
-  repointing `DATABASE_URL`. Post-drill state: **5433 is the active primary**, 5432 is
-  stopped with stale data, and `.env` points to 5433. Failback is documented but not
-  executed — never restart 5432 and repoint the app without rebuilding it as a standby.
+  standby — streaming replication was demonstrated separately on 2026-12-15.
 - The admin **Reports & Cleanup** panel now shows a Monthly Activity table read directly
   from `gabai.fn_monthly_activity()` via `/api/admin/reports?months=6` — a real
   application integration of a DBA function.
