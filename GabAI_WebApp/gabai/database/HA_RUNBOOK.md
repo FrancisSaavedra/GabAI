@@ -2,11 +2,14 @@
 
 **Rubric Criterion 7 — 15 points**
 
-> ## ⚠️ STATUS: NOT IMPLEMENTED
-> The current deployment is a **single PostgreSQL instance**. Verified live state:
-> `pg_is_in_recovery() = false` and `SELECT count(*) FROM pg_stat_replication = 0`.
-> This document is the implementation plan and the evidence checklist. **Do not claim
-> HA is complete until the drills in Sections 4–7 are actually executed and captured.**
+> ## ✅ STATUS: IMPLEMENTED ON 2026-12-15 (single-machine simulation)
+> Streaming replication was configured and the full failover drill was executed.
+> Evidence is in the **Execution Log** at the end of this file.
+>
+> **Current post-failover state:** the promoted node on **port 5433 is the active primary**;
+> the original instance on **port 5432 is stopped with stale data**; the app's `.env`
+> temporarily points to 5433. Do **not** simply restart 5432 and repoint the app — that
+> would create split-brain. See the failback procedure in the Execution Log.
 
 ---
 
@@ -204,8 +207,59 @@ Explain to the instructor: **failover** = promote standby so service continues;
 
 ## 10. Honest presentation line
 
-> "High availability is **not yet implemented** — this is the runbook I prepared. The
-> live cluster currently has one primary and zero standby clients. The rubric requires
-> streaming replication, a simulated failure, standby promotion, and app reconnection;
-> I have documented each step and will execute the drill once a second instance is
-> available."
+> "High availability was implemented as a **single-machine simulation**: a standby on
+> port 5433 streamed from the primary, I stopped the primary, promoted the standby with
+> `pg_promote()`, and reconnected the app by changing one line in `.env`. The app then
+> served reports and accepted a write on the promoted node. This simulates the rubric's
+> failure/promotion/reconnection flow; a real DR deployment would put the standby on a
+> separate machine or site. Failback is documented but not executed."
+
+---
+
+## 11. Execution Log — 2026-12-15 (single-machine drill)
+
+### 11.1 What was actually done
+
+| # | Action | Result |
+|---|--------|--------|
+| 1 | `CREATE ROLE replicator WITH REPLICATION LOGIN PASSWORD …` | created |
+| 2 | `pg_create_physical_replication_slot('gabai_standby')` | created, later `active = true` |
+| 3 | `pg_basebackup -d "host=localhost port=5432 user=replicator …" -D C:\pgdata-standby -Fp -Xs -P -R -S gabai_standby` | 1,112,453 kB copied; `standby.signal`, `primary_conninfo`, `primary_slot_name` written |
+| 4 | `pg_ctl -D C:\pgdata-standby -o "-p 5433" -l standby.log start` | standby on 5433, `pg_is_in_recovery() = true` |
+| 5 | Monitoring | primary `pg_stat_replication`: `state = streaming`, `sync_state = async`, `sent_lsn = replay_lsn = 0/AC000060`; slot active |
+| 6 | Live sync test | audit row `1000130` (`HA_SYNC_TEST`) inserted on 5432 appeared on 5433 within 2 s |
+| 7 | Failure simulation | Windows service `postgresql-x64-18` stopped by an elevated PowerShell; `Test-NetConnection localhost -Port 5432` → `TcpTestSucceeded : False` |
+| 8 | Promotion | `SELECT pg_promote();` on 5433 → `t`; afterwards `pg_is_in_recovery() = false`; row `1000130` still present |
+| 9 | App reconnection | `.env` `DATABASE_URL` changed from `localhost:5432` to `localhost:5433`; `/api/admin/reports` → HTTP 200 with real `fn_monthly_activity` data; engine URL confirmed `…:5433/GabAI` |
+| 10 | Write after failover | row `1000163` (`HA_FAILOVER_WRITE_TEST`) inserted through the app's own SQLAlchemy engine, verified on the promoted node |
+
+### 11.2 Current state
+
+- **5433:** active primary, writable, serving the app.
+- **5432:** original instance stopped; its data files are **stale** (missing rows `1000130` and `1000163`).
+- `.env` points to 5433; pre-drill copy saved at `C:\Users\franc\AppData\Local\Temp\opencode\env_pre_failover.bak`.
+- Backups: full dump `C:\Users\franc\Downloads\GabAI_DB_Backups\GabAI_backup_2026-12-15.dump`; config files in `…\config_pre_ha\`.
+
+### 11.3 ⚠️ Split-brain warning
+
+Never restart 5432 and point the app back to it without rebuilding. Both nodes would be
+independent primaries with diverging data. The app must follow the promoted node.
+
+### 11.4 Failback procedure (not executed — needs elevated rights)
+
+1. Keep 5433 running as the primary. On it, create a new reverse slot:
+   ```sql
+   SELECT pg_create_physical_replication_slot('gabai_standby_reverse');
+   ```
+2. Back up, then **empty** the old data directory `C:\Program Files\PostgreSQL\18\data`
+   (requires administrator rights).
+3. Re-seed the old node from the new primary:
+   ```powershell
+   pg_basebackup -h localhost -p 5433 -U replicator `
+     -D "C:\Program Files\PostgreSQL\18\data" -Fp -Xs -P -R -S gabai_standby_reverse
+   ```
+4. Start the Windows service `postgresql-x64-18` — it comes back as a **standby**.
+   Verify `pg_is_in_recovery() = true` on 5432 and `state = streaming` on 5433.
+5. Restore `.env` to `localhost:5432`, restart the app, and verify reports + a test write.
+6. Returning service to the original node means promoting 5432 again and repeating the
+   drill in reverse — only do this as a separate, planned exercise.
