@@ -12,8 +12,6 @@ if not exist ".env" (
   exit /b 1
 )
 if not exist "storage" mkdir "storage"
-REM Host the API binds to. Use 0.0.0.0 so a frontend served from a LAN IP
-REM (e.g. XAMPP at http://192.168.x.x/gabai) can reach the API on port 8000.
 set "BIND_HOST=0.0.0.0"
 echo Starting GabAI with DATABASE_URL from .env
 echo Open http://127.0.0.1:8000  (or http://YOUR_LAN_IP:8000 from other devices)

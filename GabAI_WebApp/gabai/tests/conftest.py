@@ -21,9 +21,6 @@ def test_env(tmp_path: Path):
     tpl_dir.mkdir()
     gen_dir.mkdir()
 
-    # Tests run against PostgreSQL only. Point TEST_DATABASE_URL at a throwaway
-    # database; otherwise reuse the DATABASE_URL from .env but isolate all test
-    # data in dedicated schemas so the application schemas are never touched.
     db_url = os.environ.get("TEST_DATABASE_URL") or Settings().database_url
     test_schema = "gabai_app_test"
     audit_schema = "gabai_test"
@@ -55,7 +52,6 @@ def test_env(tmp_path: Path):
         finally:
             conn.close()
 
-    # Start from a clean, isolated slate for deterministic runs.
     with psycopg.connect(dsn, connect_timeout=5) as reset_conn:
         reset_conn.execute(f'DROP SCHEMA IF EXISTS "{test_schema}" CASCADE')
         reset_conn.execute(f'DROP SCHEMA IF EXISTS "{audit_schema}" CASCADE')
