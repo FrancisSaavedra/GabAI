@@ -1,9 +1,7 @@
-/* Accessibility & Language Preferences Manager */
 
 const GabAIA11y = {
   state: {
     textSize: "normal",
-    contrast: "standard",
     language: "fil",
     ttsEnabled: true,
     speechRate: 0.88,
@@ -30,7 +28,6 @@ const GabAIA11y = {
   apply() {
     const root = document.documentElement;
     root.setAttribute("data-text-size", this.state.textSize);
-    root.setAttribute("data-contrast", this.state.contrast);
     root.setAttribute("lang", this.state.language);
 
     const isEn = this.state.language === "en";
@@ -38,20 +35,7 @@ const GabAIA11y = {
     document.querySelectorAll("[data-size]").forEach((btn) => {
       btn.setAttribute("aria-pressed", String(btn.dataset.size === this.state.textSize));
       if (btn.dataset.size === "normal") btn.textContent = isEn ? "Standard" : "Normal";
-      if (btn.dataset.size === "large") btn.textContent = isEn ? "Large" : "Malaki";
-      if (btn.dataset.size === "xlarge") btn.textContent = isEn ? "Extra Large" : "Pinakamalaki";
     });
-
-    const contrastBtn = document.getElementById("contrast-toggle-btn");
-    const contrastLabel = document.getElementById("contrast-toggle-label");
-    if (contrastBtn) {
-      contrastBtn.setAttribute("aria-pressed", String(this.state.contrast === "high"));
-      const txt = isEn
-        ? `High Contrast: ${this.state.contrast === "high" ? "On" : "Off"}`
-        : `High Contrast: ${this.state.contrast === "high" ? "Bukas" : "Sarado"}`;
-      if (contrastLabel) contrastLabel.textContent = txt;
-      else contrastBtn.textContent = txt;
-    }
 
     const ttsBtn = document.getElementById("tts-toggle-btn");
     const ttsLabel = document.getElementById("tts-toggle-label");
@@ -82,15 +66,6 @@ const GabAIA11y = {
         this.apply();
       });
     });
-
-    const contrastBtn = document.getElementById("contrast-toggle-btn");
-    if (contrastBtn) {
-      contrastBtn.addEventListener("click", () => {
-        this.state.contrast = this.state.contrast === "high" ? "standard" : "high";
-        this.save();
-        this.apply();
-      });
-    }
 
     const ttsBtn = document.getElementById("tts-toggle-btn");
     if (ttsBtn) {

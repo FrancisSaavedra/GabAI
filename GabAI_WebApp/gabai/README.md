@@ -9,7 +9,7 @@
 ## Architecture & Tech Stack
 
 - **Frontend:** Responsive HTML5, CSS3 (Senior-Friendly Design System: Deep Maroon `#800000`, Warm Cream `#FFF9F0`, Off-White `#F8F9FA`, Charcoal `#222222`, High Contrast mode, Adjustable Text Sizes), and modular Vanilla ES6 JavaScript.
-- **Backend:** Python 3.11+ with **FastAPI**, **SQLAlchemy 2.0**, **Pydantic v2**, `bcrypt` password hashing, signed `HttpOnly` session cookies, and CSRF protection.
+- **Backend:** Python 3.11+ with **FastAPI**, **psycopg 3** (raw SQL, PostgreSQL-only data layer), **Pydantic v2**, `bcrypt` password hashing, signed `HttpOnly` session cookies, and CSRF protection.
 - **Database:** **PostgreSQL** (`database/schema.sql`, `database/seed.sql`, and automatic idempotent initialization on startup).
 - **Voice & AI:**
   - **Text-to-Speech (TTS):** Browser `window.speechSynthesis` configured for Filipino (`fil-PH` / `tl-PH`) and English (`en-PH`) at a senior-friendly slower speaking rate.
@@ -94,23 +94,6 @@ To install the official Santo Tomas City Civil Registrar's Office forms:
    - Adjust each field's `pdf_layout` JSON (`page`, `x`, `y`, `width`, `font_size`, `align`) and `validation_rules`.
 3. Open **Requirements**:
    - Replace the `[SAMPLE PLACEHOLDER]` items with the official office checklist and uncheck *"Mark as Placeholder Content"*.
-
----
-
-## Database Administration (final project)
-
-- `database/dba_roles.sql` — role-based access control for the `gabai` DBA schema
-  (NOLOGIN group roles, differentiated function/procedure EXECUTE grants, view-only
-  read paths, and a least-privilege `gabai_report_user` login). Run as a superuser.
-  **Change the demo password before using outside a classroom.**
-- **Safety copy:** a full logical backup was taken on 2026-12-15 with `pg_dump -Fc`
-  to `C:\Users\franc\Downloads\GabAI_DB_Backups\GabAI_backup_2026-12-15.dump` and
-  restored into a separate database **`gabai_backup`** (open it in pgAdmin). The
-  original `GabAI` database is untouched. This is a point-in-time copy, not a live
-  standby — streaming replication was demonstrated separately on 2026-12-15.
-- The admin **Reports & Cleanup** panel now shows a Monthly Activity table read directly
-  from `gabai.fn_monthly_activity()` via `/api/admin/reports?months=6` — a real
-  application integration of a DBA function.
 
 ---
 

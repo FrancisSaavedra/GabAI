@@ -4,14 +4,12 @@ import secrets
 from typing import Optional
 
 import bcrypt
+import psycopg
 from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
-from sqlalchemy import select
-from sqlalchemy.orm import Session, joinedload
 
 from app.config import Settings, get_settings
-from app.db import get_db
-from app.models import StaffUser
+from app.db import Row, fetch_one, get_db
 
 
 def hash_password(plain_password: str) -> str:
@@ -64,9 +62,9 @@ def get_current_session_payload(
 
 def get_current_user(
     request: Request,
-    db: Session = Depends(get_db),
+    conn: psycopg.Connection = Depends(get_db),
     settings: Settings = Depends(get_settings),
-) -> StaffUser:
+) -> Row:
     """Authenticate the current staff/admin user from the HttpOnly session cookie."""
     cookie_val = request.cookies.get(settings.session_cookie_name)
     payload = decode_session_token(cookie_val or "", settings)
@@ -76,17 +74,23 @@ def get_current_user(
             detail="Kinakailangan mag-login upang magpatuloy.",
         )
 
-    stmt = (
-        select(StaffUser)
-        .options(joinedload(StaffUser.role))
-        .where(StaffUser.id == payload["uid"])
+    user = fetch_one(
+        conn,
+        """
+        SELECT u.id, u.username, u.full_name, u.email, u.password_hash,
+               u.role_id, u.is_active, u.last_login_at, r.name AS role_name
+        FROM staff_users u
+        JOIN roles r ON r.id = u.role_id
+        WHERE u.id = %s
+        """,
+        (payload["uid"],),
     )
-    user = db.execute(stmt).scalar_one_or_none()
     if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Hindi aktibo o hindi wasto ang account.",
         )
+    user.role = Row({"id": user.role_id, "name": user.role_name})
     request.state.session_payload = payload
     return user
 
@@ -94,8 +98,8 @@ def get_current_user(
 def require_csrf(
     request: Request,
     x_csrf_token: Optional[str] = Header(default=None, alias="X-CSRF-Token"),
-    user: StaffUser = Depends(get_current_user),
-) -> StaffUser:
+    user: Row = Depends(get_current_user),
+) -> Row:
     """Enforce CSRF token validation for authenticated state-changing requests."""
     payload = getattr(request.state, "session_payload", None) or {}
     expected = payload.get("csrf", "")
@@ -107,7 +111,7 @@ def require_csrf(
     return user
 
 
-def require_staff(user: StaffUser = Depends(get_current_user)) -> StaffUser:
+def require_staff(user: Row = Depends(get_current_user)) -> Row:
     """Allow both staff and admin roles."""
     if user.role.name not in ("staff", "admin"):
         raise HTTPException(
@@ -117,7 +121,7 @@ def require_staff(user: StaffUser = Depends(get_current_user)) -> StaffUser:
     return user
 
 
-def require_admin(user: StaffUser = Depends(get_current_user)) -> StaffUser:
+def require_admin(user: Row = Depends(get_current_user)) -> Row:
     """Allow only admin role."""
     if user.role.name != "admin":
         raise HTTPException(
@@ -127,14 +131,14 @@ def require_admin(user: StaffUser = Depends(get_current_user)) -> StaffUser:
     return user
 
 
-def require_staff_csrf(user: StaffUser = Depends(require_csrf)) -> StaffUser:
+def require_staff_csrf(user: Row = Depends(require_csrf)) -> Row:
     """Authenticated staff or admin with valid CSRF token."""
     if user.role.name not in ("staff", "admin"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Walang pahintulot.")
     return user
 
 
-def require_admin_csrf(user: StaffUser = Depends(require_csrf)) -> StaffUser:
+def require_admin_csrf(user: Row = Depends(require_csrf)) -> Row:
     """Authenticated admin with valid CSRF token."""
     if user.role.name != "admin":
         raise HTTPException(

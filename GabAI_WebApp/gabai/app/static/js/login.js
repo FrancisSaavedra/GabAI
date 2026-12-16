@@ -1,4 +1,3 @@
-/* Staff & Admin Login Controller */
 
 (function () {
   async function checkExistingSession() {
@@ -10,7 +9,6 @@
         window.location.href = "/staff";
       }
     } catch (_) {
-      // Not signed in
     }
   }
 
@@ -20,10 +18,13 @@
     const form = document.getElementById("login-form");
     const errBox = document.getElementById("login-error");
     const submitBtn = document.getElementById("login-submit-btn");
+    let submitting = false;
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (submitting) return;
       errBox.classList.add("hidden");
+      submitting = true;
       submitBtn.disabled = true;
 
       try {
@@ -43,6 +44,7 @@
         errBox.textContent = err.message || "Sign in failed.";
         errBox.classList.remove("hidden");
       } finally {
+        submitting = false;
         submitBtn.disabled = false;
       }
     });

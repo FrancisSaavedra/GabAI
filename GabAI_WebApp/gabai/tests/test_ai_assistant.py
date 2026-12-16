@@ -90,3 +90,27 @@ def test_gemini_failure_falls_back_gracefully():
     assert res.ai_used is False
     assert res.normalized_text == "1958-05-14"
     assert res.needs_confirmation is True
+
+
+def test_no_live_ai_uses_static_deterministic_fallback():
+    settings = Settings(gemini_api_key="", llm_provider="gemini", llm_api_key="")
+
+    async def run():
+        return await analyze_spoken_answer_with_ai(
+            raw_text="Nobyembre 2, labing siyam na raan limampu't walo",
+            field_key="death_date",
+            field_label="Petsa ng Kamatayan",
+            field_type="date",
+            question_text="KAILAN PO ANG PETSA NG KAMATAYAN?",
+            validation_rules={"no_future_date": True},
+            requires_confirmation=True,
+            settings=settings,
+        )
+
+    res = asyncio.run(run())
+    assert settings.active_ai_provider == "none"
+    assert res.ai_used is False
+    assert res.ai_provider == "rule_based_fallback"
+    assert res.normalized_text == "1958-11-02"
+    assert res.needs_confirmation is True
+

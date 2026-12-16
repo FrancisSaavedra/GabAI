@@ -33,7 +33,7 @@ Use this guide when inspecting **GabAI** on another laptop.
 | **Voice Input / Output** | Web Speech API (`fil-PH` / `en-PH`) + `SpeechSynthesis` TTS + optional Whisper (`/api/voice/transcribe`, in-memory only) | `app/static/js/voice-engine.js`, `app/routers/voice.py`, `app/services/voice.py` |
 | **AI Extraction & Normalization** | Google Gemini REST `v1beta` (`gemini-2.5-flash`) with deterministic Filipino/English NLP fallback | `app/services/ai_assistant.py`, `app/services/nlp_normalizer.py`, `app/routers/resident.py` |
 | **Validation Engine** | Single-field rules (`date`, `number`, `phone`, `address`, `select`) + cross-field consistency checks | `app/services/validator.py` |
-| **Database Layer** | SQLAlchemy 2.0 ORM + PostgreSQL DDL/Seed (`14` normalized tables including `system_labels`) | `app/models.py`, `app/db.py`, `database/schema.sql`, `database/seed.sql` |
+| **Database Layer** | `psycopg 3` (raw SQL, PostgreSQL-only) + PostgreSQL DDL/Seed (`14` normalized tables including `system_labels`) | `app/db.py`, `database/schema.sql`, `database/seed.sql` |
 | **PDF Generation** | ReportLab + `pypdf` coordinate overlay onto official PDFs or sample layout fallback | `app/services/pdf_generator.py` |
 | **Security, RBAC & Privacy** | `bcrypt` password hashing, signed `HttpOnly` cookies, `X-CSRF-Token`, role guards (`staff` / `admin`), PII retention purge | `app/security.py`, `app/services/cleanup.py`, `app/services/audit.py` |
 

@@ -1,14 +1,12 @@
 """Authentication routes for Staff and Administrators."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
-from sqlalchemy.orm import Session, joinedload
 
 from app.config import Settings, get_settings
-from app.db import get_db
-from app.models import StaffUser
+from app.db import Row, fetch_one, fetch_scalar, get_db
 from app.schemas import LoginRequest
 from app.security import (
     create_session_token,
@@ -21,33 +19,78 @@ from app.services.audit import log_audit
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
+LOGIN_SUCCESS_DEDUP_SECONDS = 120
+
+
+def _as_utc(value: datetime) -> datetime:
+    """Normalise a stored timestamp to timezone-aware UTC."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _is_duplicate_login(conn: psycopg.Connection, user_id: int) -> bool:
+    """Return True when a fresh LOGIN_SUCCESS row should be suppressed as noise.
+
+    The account already has a LOGIN_SUCCESS with no intervening LOGOUT inside the
+    dedup window, so this is a repeat of the same sign-in rather than a new one.
+    """
+    since = datetime.now(timezone.utc) - timedelta(seconds=LOGIN_SUCCESS_DEDUP_SECONDS)
+    last_login = fetch_scalar(
+        conn,
+        """
+        SELECT occurred_at FROM audit_log
+        WHERE metadata->>'app_actor_user_id' = %s AND action = 'LOGIN_SUCCESS'
+        ORDER BY occurred_at DESC LIMIT 1
+        """,
+        (str(user_id),),
+    )
+    if last_login is None or _as_utc(last_login) < since:
+        return False
+    last_logout = fetch_scalar(
+        conn,
+        """
+        SELECT occurred_at FROM audit_log
+        WHERE metadata->>'app_actor_user_id' = %s AND action = 'LOGOUT'
+        ORDER BY occurred_at DESC LIMIT 1
+        """,
+        (str(user_id),),
+    )
+    return not (last_logout is not None and _as_utc(last_logout) > _as_utc(last_login))
+
 
 @router.post("/login")
 def login(
     body: LoginRequest,
     request: Request,
     response: Response,
-    db: Session = Depends(get_db),
+    conn: psycopg.Connection = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    stmt = (
-        select(StaffUser)
-        .options(joinedload(StaffUser.role))
-        .where(StaffUser.username == body.username.strip())
+    user = fetch_one(
+        conn,
+        """
+        SELECT u.id, u.username, u.full_name, u.email, u.password_hash,
+               u.is_active, r.name AS role_name
+        FROM staff_users u
+        JOIN roles r ON r.id = u.role_id
+        WHERE u.username = %s
+        """,
+        (body.username.strip(),),
     )
-    user = db.execute(stmt).scalar_one_or_none()
     client_ip = request.client.host if request.client else None
 
     if not user or not verify_password(body.password, user.password_hash):
         log_audit(
-            db,
+            conn,
             actor_role="anonymous",
             action="LOGIN_FAILED",
-            target_type="staff_user",
+            target_type="staff_account",
             target_id=body.username.strip(),
+            details={"reason": "invalid_credentials", "channel": "portal"},
             ip_address=client_ip,
         )
-        db.commit()
+        conn.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Maling username o password.",
@@ -59,19 +102,25 @@ def login(
             detail="Hindi aktibo ang account na ito. Makipag-ugnayan sa Administrator.",
         )
 
-    user.last_login_at = datetime.now(timezone.utc)
-    token, csrf_token = create_session_token(user.id, user.role.name, settings)
-
-    log_audit(
-        db,
-        actor_user_id=user.id,
-        actor_role=user.role.name,
-        action="LOGIN_SUCCESS",
-        target_type="staff_user",
-        target_id=str(user.id),
-        ip_address=client_ip,
+    now = datetime.now(timezone.utc)
+    conn.execute(
+        "UPDATE staff_users SET last_login_at = %s, updated_at = now() WHERE id = %s",
+        (now, user.id),
     )
-    db.commit()
+    token, csrf_token = create_session_token(user.id, user.role_name, settings)
+
+    if not _is_duplicate_login(conn, user.id):
+        log_audit(
+            conn,
+            actor_user_id=user.id,
+            actor_role=user.role_name,
+            action="LOGIN_SUCCESS",
+            target_type="staff_account",
+            target_id=str(user.id),
+            details={"role": user.role_name, "channel": "portal"},
+            ip_address=client_ip,
+        )
+    conn.commit()
 
     response.set_cookie(
         key=settings.session_cookie_name,
@@ -88,7 +137,7 @@ def login(
             "username": user.username,
             "full_name": user.full_name,
             "email": user.email,
-            "role": user.role.name,
+            "role": user.role_name,
         },
         "csrf_token": csrf_token,
     }
@@ -97,7 +146,7 @@ def login(
 @router.get("/me")
 def me(
     request: Request,
-    user: StaffUser = Depends(get_current_user),
+    user: Row = Depends(get_current_user),
     payload: dict | None = Depends(get_current_session_payload),
 ):
     return {
@@ -118,20 +167,21 @@ def me(
 def logout(
     request: Request,
     response: Response,
-    db: Session = Depends(get_db),
-    user: StaffUser = Depends(require_csrf),
+    conn: psycopg.Connection = Depends(get_db),
+    user: Row = Depends(require_csrf),
     settings: Settings = Depends(get_settings),
 ):
     client_ip = request.client.host if request.client else None
     log_audit(
-        db,
+        conn,
         actor_user_id=user.id,
         actor_role=user.role.name,
         action="LOGOUT",
-        target_type="staff_user",
+        target_type="staff_account",
         target_id=str(user.id),
+        details={"role": user.role.name, "channel": "portal"},
         ip_address=client_ip,
     )
-    db.commit()
+    conn.commit()
     response.delete_cookie(key=settings.session_cookie_name, path="/")
     return {"ok": True}

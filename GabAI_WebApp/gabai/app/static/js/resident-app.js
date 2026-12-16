@@ -1,4 +1,3 @@
-/* GabAI Resident Kiosk Application Controller */
 
 (function () {
   const state = {
@@ -38,6 +37,93 @@
       return lang() === "en" ? entry.en : entry.fil;
     }
     return lang() === "en" ? fallbackEn : fallbackFil;
+  }
+
+  function isSkippableField(field) {
+    return (
+      Boolean(field) &&
+      field.field_key === "contact_number" &&
+      field.field_type === "phone" &&
+      !field.is_required
+    );
+  }
+
+  function isInlineChoiceField(field) {
+    return (
+      Boolean(field) &&
+      (field.field_key === "relationship_to_owner" || field.field_key === "purpose")
+    );
+  }
+
+  const RELATIONSHIP_OPTIONS_FIL = "Sarili, asawa, anak, magulang, o awtorisadong kinatawan";
+  const RELATIONSHIP_OPTIONS_EN = "Self, spouse, child, parent, or authorized representative";
+
+  function displayQuestionText(field, isEn) {
+    const base = (isEn ? field.question_en : field.question_fil) || "";
+    if (field.field_key === "relationship_to_owner") {
+      const opts = isEn ? RELATIONSHIP_OPTIONS_EN : RELATIONSHIP_OPTIONS_FIL;
+      return `${base} ${opts}.`.trim();
+    }
+    return base;
+  }
+
+  function buildQuestionSpeech(field, questionText) {
+    let text = questionText || "";
+    if (field && field.field_key === "purpose") {
+      const hint = lang() === "en" ? field.hint_en : field.hint_fil;
+      if (hint && !text.includes(hint)) {
+        text = `${text} ${hint}`.trim();
+      }
+    }
+    if (isSkippableField(field) && !/(laktawan|skip)/i.test(text)) {
+      return text + (lang() === "en" ? " You may skip this if none." : " Maaari po itong laktawan kung wala.");
+    }
+    return text;
+  }
+
+  const PHONE_IN_MESSAGE = /(\+?\d[\d\s-]{7,}\d)/;
+  function buildPhoneErrorSpeech(issue) {
+    const isEn = lang() === "en";
+    const base = (isEn ? issue.message_en : issue.message_fil) || issue.message_fil || "";
+    const match = base.match(PHONE_IN_MESSAGE);
+    if (!match) return [{ text: base, language: isEn ? "en" : "fil" }];
+    const segments = [];
+    const sentence = base.slice(0, base.indexOf(match[1])).trim();
+    if (sentence) segments.push({ text: sentence, language: isEn ? "en" : "fil" });
+    segments.push({ text: match[1].trim(), language: "en" });
+    return segments;
+  }
+
+  const SKIP_PHRASES = new Set([
+    "skip",
+    "skip this",
+    "skip po",
+    "laktawan",
+    "laktaw",
+    "laktawan po",
+    "none",
+    "none po",
+    "wala",
+    "wala po",
+    "wala pong",
+    "walang",
+    "walang telepono",
+    "walang telephone",
+    "walang numero",
+    "wala akong telepono",
+    "wala akong numero",
+    "n/a",
+  ]);
+
+  function isSkipIntent(text) {
+    const cleaned = String(text || "")
+      .toLowerCase()
+      .replace(/[^\w\s/]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!cleaned) return false;
+    if (SKIP_PHRASES.has(cleaned)) return true;
+    return /^(skip|laktawan|laktaw|none|wala|walang)\b/.test(cleaned);
   }
 
   function showScreen(targetId) {
@@ -119,6 +205,7 @@
     document.getElementById("btn-confirm-label").textContent = isEn
       ? "Confirm and Continue"
       : "Kumpirmahin at Magpatuloy";
+    document.getElementById("btn-skip-label").textContent = isEn ? "Skip (Laktawan)" : "Laktawan (Skip)";
 
     document.getElementById("mode-current-label").textContent = isEn ? "Method:" : "Paraan:";
     document.getElementById("switch-voice-btn").textContent = isEn ? "Speak" : "Magsalita";
@@ -355,8 +442,16 @@
     document.getElementById("progress-fill").style.width = `${pct}%`;
     document.getElementById("progress-bar-role").setAttribute("aria-valuenow", String(pct));
 
-    const questionText = isEn ? field.question_en : field.question_fil;
-    const hintText = isEn ? field.hint_en : field.hint_fil;
+    const tpl = state.session.template || {};
+    document.getElementById("form-name-label").textContent = isEn
+      ? "Form being answered:"
+      : "Sinasagutang Form:";
+    document.getElementById("form-name-value").textContent =
+      (isEn ? tpl.document_name_en : tpl.document_name_fil) || "";
+
+    const questionText = displayQuestionText(field, isEn);
+    const hintText =
+      field.field_key === "relationship_to_owner" ? "" : isEn ? field.hint_en : field.hint_fil;
     document.getElementById("question-heading").textContent = questionText;
     document.getElementById("question-hint").textContent = hintText || "";
 
@@ -397,7 +492,7 @@
 
     choicesWrap.innerHTML = "";
     const choices = field.validation_rules?.choices || [];
-    if (field.field_type === "select" && choices.length) {
+    if (field.field_type === "select" && choices.length && !isInlineChoiceField(field)) {
       choicesWrap.classList.remove("hidden");
       choices.forEach((ch) => {
         const b = document.createElement("button");
@@ -429,13 +524,19 @@
         ? "Confirm and Continue"
         : "Kumpirmahin at Magpatuloy";
 
+    document.getElementById("btn-skip-question").classList.toggle("hidden", !isSkippableField(field));
+
     if (shouldSpeak) {
-      GabAIVoice.speak(questionText, lang(), GabAIA11y.state.speechRate);
+      GabAIVoice.speak(buildQuestionSpeech(field, questionText), lang(), GabAIA11y.state.speechRate);
     }
   }
 
   async function handleVoiceTranscript(transcript) {
     const field = state.session.fields[state.currentIndex];
+    if (isSkippableField(field) && isSkipIntent(transcript)) {
+      await skipCurrentQuestion();
+      return;
+    }
     state.lastTranscript = transcript;
     try {
       const res = await GabAIApi.request(`/api/resident/sessions/${state.session.reference_code}/normalize`, {
@@ -476,6 +577,15 @@
     }
   }
 
+  async function skipCurrentQuestion() {
+    if (!state.session) return;
+    const field = state.session.fields[state.currentIndex];
+    if (!isSkippableField(field)) return;
+    document.getElementById("answer-input").value = "";
+    state.lastTranscript = null;
+    await submitCurrentAnswer();
+  }
+
   async function submitCurrentAnswer() {
     const field = state.session.fields[state.currentIndex];
     const answerVal = document.getElementById("answer-input").value;
@@ -501,7 +611,13 @@
           .map((i) => (isEn ? i.message_en : i.message_fil))
           .join(" ");
         showFormBanner("error", msg);
-        GabAIVoice.speak(msg, lang(), GabAIA11y.state.speechRate);
+
+        const phoneIssue = res.issues.find((i) => i.rule_code === "INVALID_PHONE");
+        if (phoneIssue) {
+          GabAIVoice.speakParts(buildPhoneErrorSpeech(phoneIssue), GabAIA11y.state.speechRate);
+        } else {
+          GabAIVoice.speak(msg, lang(), GabAIA11y.state.speechRate);
+        }
         return;
       }
 
@@ -706,6 +822,7 @@
       clearFormBanner();
       GabAIVoice.startListening({
         language: lang(),
+        context: (state.session?.fields?.[state.currentIndex]?.field_type === "address") ? "address" : "",
         onStateChange: (vState) => setVoiceState(vState),
         onTranscript: (text) => handleVoiceTranscript(text),
         onError: (errCode) => {
@@ -747,8 +864,8 @@
     document.getElementById("btn-repeat-question").addEventListener("click", () => {
       if (!state.session) return;
       const field = state.session.fields[state.currentIndex];
-      const qText = lang() === "en" ? field.question_en : field.question_fil;
-      GabAIVoice.speak(qText, lang(), GabAIA11y.state.speechRate);
+      const qText = displayQuestionText(field, lang() === "en");
+      GabAIVoice.speak(buildQuestionSpeech(field, qText), lang(), GabAIA11y.state.speechRate);
     });
 
     document.getElementById("btn-prev-question").addEventListener("click", () => {
@@ -767,6 +884,8 @@
     });
 
     document.getElementById("btn-confirm-continue").addEventListener("click", submitCurrentAnswer);
+
+    document.getElementById("btn-skip-question").addEventListener("click", skipCurrentQuestion);
 
     document.getElementById("btn-review-back").addEventListener("click", () => {
       if (state.session?.fields?.length) {

@@ -19,7 +19,7 @@ from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
 from app.config import Settings
-from app.models import FormField, RequestSession
+from app.db import Row
 
 
 PAGE_SIZES = {
@@ -69,14 +69,14 @@ def _draw_wrapped_text(
 
 def _build_overlay_pdf(
     page_sizes: list[tuple[float, float]],
-    fields: list[FormField],
+    fields: list[Row],
     answers_by_field_id: dict[int, str],
 ) -> BytesIO:
     """Build a transparent overlay PDF matching each page's dimensions."""
     buf = BytesIO()
     c = canvas.Canvas(buf)
 
-    fields_by_page: dict[int, list[FormField]] = {}
+    fields_by_page: dict[int, list[Row]] = {}
     for field in fields:
         layout = field.pdf_layout or {}
         page_num = int(layout.get("page", 1))
@@ -113,8 +113,8 @@ def _build_overlay_pdf(
 
 def _generate_sample_layout_pdf(
     output_path: Path,
-    session: RequestSession,
-    fields: list[FormField],
+    session: Row,
+    fields: list[Row],
     answers_by_field_id: dict[int, str],
 ) -> None:
     """Generate a structured, clearly labeled Sample Request Form PDF."""
@@ -124,7 +124,6 @@ def _generate_sample_layout_pdf(
     c.setTitle(f"GabAI Request Form - {session.reference_code}")
 
     def draw_header(page_num: int) -> None:
-        # Top Maroon Header Bar
         c.setFillColor(MAROON)
         c.rect(0, ph - 74, pw, 74, fill=1, stroke=0)
 
@@ -135,7 +134,6 @@ def _generate_sample_layout_pdf(
         c.drawString(42, ph - 50, "GabAI Assisted Civil Registry Request Form (Typed Print-Ready Copy)")
         c.drawRightString(pw - 42, ph - 50, f"Page {page_num}")
 
-        # Sample Template Notice Banner
         if session.template.is_sample_template:
             c.setFillColor(WARN_BG)
             c.setStrokeColor(WARN_BORDER)
@@ -148,7 +146,6 @@ def _generate_sample_layout_pdf(
                 "SAMPLE FORM TEMPLATE FOR TESTING ONLY — REPLACE WITH OFFICIAL CCRO FORM IN ADMIN SETTINGS",
             )
 
-        # Reference metadata box
         meta_y = ph - 144
         c.setFillColor(CREAM)
         c.setStrokeColor(BORDER)
@@ -181,7 +178,6 @@ def _generate_sample_layout_pdf(
     page_num = 1
     draw_header(page_num)
 
-    # Place fields cleanly using configured y-coordinates when on page 1, or paginate gracefully
     curr_y = ph - 172
     row_min_y = 115
 
@@ -202,7 +198,6 @@ def _generate_sample_layout_pdf(
             draw_header(page_num)
             curr_y = ph - 172
 
-        # Row container
         c.setStrokeColor(BORDER)
         c.setFillColor(colors.white)
         c.rect(42, curr_y - row_height + 10, pw - 84, row_height, fill=1, stroke=1)
@@ -241,7 +236,7 @@ def _generate_sample_layout_pdf(
     c.save()
 
 
-def generate_request_pdf(session: RequestSession, settings: Settings) -> tuple[Path, str, str, bool]:
+def generate_request_pdf(session: Row, settings: Settings) -> tuple[Path, str, str, bool]:
     """Generate a PDF for the given request session and return (path, file_name, sha256, is_sample)."""
     fields = sorted([f for f in session.template.fields if f.is_active], key=lambda f: (f.sort_order, f.id))
     answers_by_field_id = {

@@ -14,7 +14,7 @@ from typing import Any, Optional
 import httpx
 
 from app.config import Settings
-from app.services.nlp_normalizer import normalize_spoken_answer
+from app.services.nlp_normalizer import format_ph_address, static_normalization_fallback
 
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -24,7 +24,7 @@ GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 class AIExtractionResult:
     raw_text: str
     normalized_text: str
-    confidence: str  # high | medium | low
+    confidence: str
     needs_confirmation: bool
     needs_clarification: bool
     note_fil: str
@@ -171,6 +171,8 @@ async def analyze_spoken_answer_with_ai(
         )
         if ai_json and isinstance(ai_json, dict) and "extracted_value" in ai_json:
             extracted = str(ai_json.get("extracted_value") or "").strip()
+            if field_type == "address" and extracted:
+                extracted = format_ph_address(extracted)
             confidence = str(ai_json.get("confidence") or "medium").lower()
             if confidence not in ("high", "medium", "low"):
                 confidence = "medium"
@@ -190,8 +192,7 @@ async def analyze_spoken_answer_with_ai(
                 ai_provider="gemini",
             )
 
-    # Deterministic fallback (always available when GEMINI_API_KEY is unset or network fails)
-    det = normalize_spoken_answer(
+    det = static_normalization_fallback(
         raw_text,
         field_type=field_type,
         validation_rules=rules,

@@ -1,4 +1,3 @@
-/* Staff Dashboard Controller */
 
 (function () {
   let activeRefCode = null;
@@ -9,6 +8,106 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  const AUDIT_ACTION_LABELS = {
+    LOGIN_SUCCESS: "Signed In",
+    LOGOUT: "Signed Out",
+    LOGIN_FAILED: "Sign-In Failed",
+    STAFF_PDF_VIEWED: "Viewed Request PDF",
+    STAFF_REVIEW_UPDATED: "Updated Request Review",
+    SESSION_PII_PURGED: "Purged Expired Session Data",
+    ADMIN_CREATED_USER: "Created Staff Account",
+    ADMIN_UPDATED_USER: "Updated Staff Account",
+    ADMIN_CREATED_REQUIREMENT: "Created Document Requirement",
+    ADMIN_UPDATED_REQUIREMENT: "Updated Document Requirement",
+    ADMIN_DELETED_REQUIREMENT: "Deleted Document Requirement",
+    ADMIN_CREATED_TEMPLATE: "Created Form Template",
+    ADMIN_UPDATED_TEMPLATE: "Updated Form Template",
+    ADMIN_UPLOADED_OFFICIAL_PDF: "Uploaded Official PDF",
+    ADMIN_CREATED_FIELD: "Created Form Field",
+    ADMIN_UPDATED_FIELD: "Updated Form Field",
+    ADMIN_DELETED_FIELD: "Deleted Form Field",
+    ADMIN_UPDATED_LABEL: "Updated System Label",
+    ADMIN_TRIGGERED_CLEANUP: "Ran Privacy Cleanup",
+    RESIDENT_SESSION_STARTED: "Started Resident Request",
+    REQUEST_PDF_GENERATED: "Generated Request PDF",
+    RESIDENT_FEEDBACK_SUBMITTED: "Submitted Resident Feedback",
+    RESIDENT_KIOSK_COMPLETED: "Completed Kiosk Session",
+  };
+
+  const AUDIT_REASON_LABELS = {
+    expired_retention_window: "after the retention window elapsed",
+    retention_cleanup: "on demand",
+  };
+
+  function humanizeToken(value) {
+    const s = String(value ?? "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+    return s ? s.replace(/\b\w/g, (c) => c.toUpperCase()) : "";
+  }
+
+  function auditRole(role) {
+    const r = String(role ?? "").toLowerCase();
+    if (r === "admin") return "Administrator";
+    if (r === "staff") return "Staff";
+    if (r === "resident") return "Resident";
+    if (r === "system") return "System";
+    if (r === "anonymous") return "Anonymous";
+    return r ? humanizeToken(r) : "User";
+  }
+
+  function auditAction(action) {
+    return AUDIT_ACTION_LABELS[action] || humanizeToken(action) || "Unknown Action";
+  }
+
+  function auditTarget(type, id, actorRole) {
+    const t = String(type ?? "");
+    const i = id ? String(id) : "";
+    if (t === "staff_account" || t === "staff_user") {
+      return `${String(actorRole).toLowerCase() === "admin" ? "Administrator" : "Staff"} Account`;
+    }
+    if (t === "request_session") return i ? `Request ${i}` : "Request Session";
+    if (t === "document_requirement") return i ? `Document Requirement #${i}` : "Document Requirement";
+    if (t === "form_template") return i ? `Form Template #${i}` : "Form Template";
+    if (t === "form_field") return i ? `Form Field #${i}` : "Form Field";
+    if (t === "system_label") return i ? `System Label "${i}"` : "System Label";
+    if (t === "system") return "System";
+    if (!t && !i) return "—";
+    return i ? `${humanizeToken(t)} ${i}` : humanizeToken(t);
+  }
+
+  function auditValue(value) {
+    if (value === null || value === undefined) return "—";
+    if (typeof value === "boolean") return value ? "Yes" : "No";
+    if (typeof value === "object") return JSON.stringify(value);
+    const s = String(value).replace(/[_-]+/g, " ").trim();
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  }
+
+  function auditDetails(action, details, targetId, actorRole) {
+    const d = details && typeof details === "object" && !Array.isArray(details) ? details : {};
+    const role = auditRole(d.role ?? actorRole);
+    if (action === "LOGIN_SUCCESS") return `Signed in as ${role} via web portal`;
+    if (action === "LOGOUT") return "Signed out of web portal";
+    if (action === "LOGIN_FAILED") return "Failed sign-in attempt (invalid credentials)";
+    if (action === "STAFF_PDF_VIEWED") {
+      const extras = [];
+      if (d.input_mode) extras.push(`${humanizeToken(d.input_mode)} input`);
+      if (d.language) extras.push(`language: ${auditValue(d.language)}`);
+      const tail = extras.length ? ` (${extras.join(", ")})` : "";
+      return `Opened PDF preview for request ${targetId || "—"}${tail}`;
+    }
+    if (action === "SESSION_PII_PURGED") {
+      const reason = AUDIT_REASON_LABELS[d.reason] || "after the retention window";
+      const where = targetId ? ` for request ${targetId}` : "";
+      return `Removed expired resident data${where} ${reason}`;
+    }
+    const keys = Object.keys(d);
+    if (!keys.length) return "Standard portal event";
+    if (keys.every((k) => k === "role" || k === "channel")) {
+      return `Standard portal activity as ${auditRole(d.role ?? actorRole)}`;
+    }
+    return keys.map((k) => `${humanizeToken(k)}: ${auditValue(d[k])}`).join(", ");
   }
 
   function statusBadge(st) {
@@ -46,10 +145,10 @@
         (a) => `
       <tr>
         <td>${esc(new Date(a.created_at).toLocaleString())}</td>
-        <td>${esc(a.actor_role)}</td>
-        <td><strong>${esc(a.action)}</strong></td>
-        <td>${esc(a.target_type)} ${esc(a.target_id || "")}</td>
-        <td><code>${esc(JSON.stringify(a.details || {}))}</code></td>
+        <td>${esc(auditRole(a.actor_role))}</td>
+        <td><strong>${esc(auditAction(a.action))}</strong></td>
+        <td>${esc(auditTarget(a.target_type, a.target_id, a.actor_role))}</td>
+        <td>${esc(auditDetails(a.action, a.details, a.target_id, a.actor_role))}</td>
       </tr>`
       )
       .join("");
@@ -96,17 +195,42 @@
     activeRefCode = refCode;
     const modal = document.getElementById("review-modal");
     const body = document.getElementById("modal-body");
+    const reviewForm = document.getElementById("staff-review-form");
     document.getElementById("modal-error").classList.add("hidden");
     document.getElementById("modal-ref-title").textContent = `Review Request: ${refCode}`;
 
     const detail = await GabAIApi.request(`/api/staff/requests/${encodeURIComponent(refCode)}`);
+
+    const isPurged =
+      detail.is_purged === true || detail.status === "purged" || Boolean(detail.purged_at);
+
+    if (!detail.has_pdf) {
+      if (isPurged) {
+        const purgedOn = detail.purged_at
+          ? ` on ${esc(new Date(detail.purged_at).toLocaleString())}`
+          : "";
+        body.innerHTML = `
+          <div class="alert alert-warning">
+            This request's PDF and resident data have been purged per the privacy retention policy${purgedOn}.
+            The generated document and personal information are no longer available.
+          </div>`;
+      } else {
+        body.innerHTML = `
+          <div class="alert alert-warning">
+            PDF not available (either not yet generated or purged per privacy policy).
+          </div>`;
+      }
+      reviewForm.classList.add("hidden");
+      modal.classList.remove("hidden");
+      return;
+    }
+
+    reviewForm.classList.remove("hidden");
     document.getElementById("review-status-select").value = detail.review_status;
     document.getElementById("review-notes-input").value = detail.staff_notes || "";
     document.getElementById("review-rating-select").value = "";
 
-    const pdfSection = detail.has_pdf
-      ? `<p><a href="${esc(detail.pdf_url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Open Generated PDF</a></p>`
-      : `<div class="alert alert-warning">PDF not available (either not yet generated or purged per privacy policy).</div>`;
+    const pdfSection = `<p><a href="${esc(detail.pdf_url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Open Generated PDF</a></p>`;
 
     const flagsHtml = detail.validation_flags.length
       ? `<ul>${detail.validation_flags

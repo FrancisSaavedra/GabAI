@@ -5,14 +5,14 @@ from datetime import date
 import re
 from typing import Any, Optional
 
-from app.services.nlp_normalizer import parse_flexible_date
+from app.services.nlp_normalizer import match_choice, parse_flexible_date
 
 
 @dataclass
 class ValidationIssue:
     field_key: str
     rule_code: str
-    severity: str  # error | warning
+    severity: str
     message_fil: str
     message_en: str
 
@@ -147,30 +147,21 @@ def validate_field_answer(
     elif field_type == "select":
         choices = rules.get("choices", [])
         if choices:
-            allowed_values = {str(c.get("value", "")): str(c.get("value", "")) for c in choices}
-            matched = None
-            low = normalized.lower()
-            for c in choices:
-                v = str(c.get("value", ""))
-                lf = str(c.get("label_fil", "")).lower()
-                le = str(c.get("label_en", "")).lower()
-                if low == v.lower() or low == lf or low == le:
-                    matched = v
-                    break
+            matched = match_choice(normalized, choices)
             if not matched:
                 issues.append(
                     ValidationIssue(
                         field_key=field_key,
                         rule_code="INVALID_CHOICE",
                         severity="error",
-                        message_fil="Pakipili ang isa sa mga nakalistang sagot.",
-                        message_en="Please select one of the listed options.",
+                        message_fil="Pakibigkas o i-type ang isa sa mga katanggap-tanggap na sagot.",
+                        message_en="Please say or type one of the accepted answers.",
                     )
                 )
             else:
-                normalized = allowed_values[matched]
+                normalized = matched
 
-    else:  # text or address
+    else:
         min_len = int(rules.get("min_length", 1))
         max_len = int(rules.get("max_length", 250))
         if len(normalized) < min_len:

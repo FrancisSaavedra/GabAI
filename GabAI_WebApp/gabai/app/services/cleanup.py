@@ -8,16 +8,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy import delete, select, update
-from sqlalchemy.orm import Session
+import psycopg
 
-from app.models import ConversationTurn, FormAnswer, GeneratedDocument, RequestSession
+from app.db import Row, fetch_all, fetch_one
 from app.services.audit import log_audit
 
 
 def purge_session_personal_data(
-    db: Session,
-    session: RequestSession,
+    conn: psycopg.Connection,
+    session: Row,
     *,
     actor_role: str = "system",
     actor_user_id: Optional[int] = None,
@@ -29,20 +28,15 @@ def purge_session_personal_data(
 
     now = datetime.now(timezone.utc)
 
-    # 1. Delete resident personal answers
-    db.execute(delete(FormAnswer).where(FormAnswer.session_id == session.id))
-
-    # 2. Clear any raw speech transcripts in conversation turns
-    db.execute(
-        update(ConversationTurn)
-        .where(ConversationTurn.session_id == session.id)
-        .values(raw_transcript=None)
+    conn.execute("DELETE FROM form_answers WHERE session_id = %s", (session.id,))
+    conn.execute(
+        "UPDATE conversation_turns SET raw_transcript = NULL WHERE session_id = %s",
+        (session.id,),
     )
 
-    # 3. Delete generated PDF file from storage if present
-    gen_doc = db.execute(
-        select(GeneratedDocument).where(GeneratedDocument.session_id == session.id)
-    ).scalar_one_or_none()
+    gen_doc = fetch_one(
+        conn, "SELECT id, file_path FROM generated_documents WHERE session_id = %s", (session.id,)
+    )
     if gen_doc:
         if gen_doc.file_path:
             try:
@@ -51,14 +45,20 @@ def purge_session_personal_data(
                     p.unlink()
             except OSError:
                 pass
-        gen_doc.file_path = None
-        gen_doc.purged_at = now
+        conn.execute(
+            "UPDATE generated_documents SET file_path = NULL, purged_at = %s WHERE id = %s",
+            (now, gen_doc.id),
+        )
 
+    conn.execute(
+        "UPDATE request_sessions SET status = 'purged', purged_at = %s, updated_at = now() WHERE id = %s",
+        (now, session.id),
+    )
     session.status = "purged"
     session.purged_at = now
 
     log_audit(
-        db,
+        conn,
         actor_user_id=actor_user_id,
         actor_role=actor_role,
         action="SESSION_PII_PURGED",
@@ -70,24 +70,23 @@ def purge_session_personal_data(
 
 
 def run_expired_session_cleanup(
-    db: Session,
+    conn: psycopg.Connection,
     *,
     actor_role: str = "system",
     actor_user_id: Optional[int] = None,
 ) -> int:
     """Purge all sessions whose retention window has expired."""
     now = datetime.now(timezone.utc)
-    expired = db.execute(
-        select(RequestSession).where(
-            RequestSession.status != "purged",
-            RequestSession.expires_at <= now,
-        )
-    ).scalars().all()
+    expired = fetch_all(
+        conn,
+        "SELECT * FROM request_sessions WHERE status <> 'purged' AND expires_at <= %s",
+        (now,),
+    )
 
     purged_count = 0
     for sess in expired:
         if purge_session_personal_data(
-            db,
+            conn,
             sess,
             actor_role=actor_role,
             actor_user_id=actor_user_id,
@@ -96,5 +95,5 @@ def run_expired_session_cleanup(
             purged_count += 1
 
     if purged_count:
-        db.commit()
+        conn.commit()
     return purged_count

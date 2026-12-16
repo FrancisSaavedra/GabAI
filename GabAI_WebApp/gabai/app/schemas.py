@@ -6,7 +6,6 @@ from typing import Any, Optional
 from pydantic import BaseModel, Field, field_validator
 
 
-# --- Auth ---
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=2, max_length=64)
     password: str = Field(..., min_length=4, max_length=128)
@@ -22,7 +21,6 @@ class UserSummary(BaseModel):
     last_login_at: Optional[datetime] = None
 
 
-# --- Resident Flow ---
 class CreateSessionRequest(BaseModel):
     document_type_code: str
     language: str = Field(default="fil", pattern="^(fil|en)$")
@@ -57,14 +55,12 @@ class GeneratePdfRequest(BaseModel):
     confirmed_by_resident: bool = True
 
 
-# --- Staff ---
 class StaffReviewUpdateRequest(BaseModel):
     review_status: str = Field(..., pattern="^(pending_review|reviewed|needs_correction)$")
     staff_notes: Optional[str] = Field(default=None, max_length=1500)
     rating: Optional[int] = Field(default=None, ge=1, le=5)
 
 
-# --- Admin ---
 class CreateStaffUserRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=64, pattern="^[a-zA-Z0-9_.-]+$")
     full_name: str = Field(..., min_length=2, max_length=150)
@@ -126,3 +122,21 @@ class FormFieldPayload(BaseModel):
 class SystemLabelUpdateRequest(BaseModel):
     text_fil: str = Field(..., min_length=1, max_length=1000)
     text_en: str = Field(..., min_length=1, max_length=1000)
+
+
+class DbRoleCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=63, pattern="^[a-zA-Z_][a-zA-Z0-9_]*$")
+    can_login: bool = True
+    password: Optional[str] = Field(default=None, max_length=128)
+    can_create_db: bool = False
+    can_create_role: bool = False
+
+
+class DbPrivilegeRequest(BaseModel):
+    role: str = Field(..., min_length=1, max_length=63, pattern="^[a-zA-Z_][a-zA-Z0-9_]*$")
+    kind: str = Field(..., pattern="^(SCHEMA|ALL_TABLES|TABLE|ALL_SEQUENCES|SEQUENCE)$")
+    schema_name: str = Field(..., pattern="^(gabai|gabai_app)$")
+    object_name: Optional[str] = Field(
+        default=None, max_length=63, pattern="^[a-zA-Z_][a-zA-Z0-9_]*$"
+    )
+    privileges: list[str] = Field(..., min_length=1)

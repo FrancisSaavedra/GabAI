@@ -1,15 +1,26 @@
-/* Shared Fetch API client with CSRF token handling */
 
 const GabAIApi = {
   csrfToken: "",
+
+  apiPort: 8000,
 
   setCsrfToken(token) {
     this.csrfToken = token || "";
   },
 
+  apiBase() {
+    if (typeof window === "undefined") return "";
+    if (window.GABAI_API_BASE) return String(window.GABAI_API_BASE).replace(/\/+$/, "");
+    const loc = window.location;
+    const port = loc.port || (loc.protocol === "https:" ? "443" : "80");
+    if (port === String(this.apiPort)) return "";
+    return `${loc.protocol}//${loc.hostname}:${this.apiPort}`;
+  },
+
   async request(url, options = {}) {
     const headers = new Headers(options.headers || {});
     const method = (options.method || "GET").toUpperCase();
+    const target = /^https?:\/\//i.test(url) ? url : this.apiBase() + url;
 
     if (!(options.body instanceof FormData) && !headers.has("Content-Type") && method !== "GET") {
       headers.set("Content-Type", "application/json");
@@ -20,11 +31,11 @@ const GabAIApi = {
 
     let resp;
     try {
-      resp = await fetch(url, {
+      resp = await fetch(target, {
         ...options,
         method,
         headers,
-        credentials: "same-origin",
+        credentials: "include",
       });
     } catch (_) {
       const lang = document.documentElement.getAttribute("lang") || "fil";

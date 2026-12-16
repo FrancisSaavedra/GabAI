@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fil" data-text-size="normal" data-contrast="standard">
+<html lang="fil" data-text-size="normal">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,14 +11,6 @@
   <header class="kiosk-header">
     <div class="kiosk-header-inner">
       <div class="brand-block">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-            <polyline points="14 2 14 8 20 8"/>
-            <line x1="8" y1="13" x2="16" y2="13"/>
-            <line x1="8" y1="17" x2="13" y2="17"/>
-          </svg>
-        </div>
         <div>
           <div class="brand-title">GabAI</div>
           <div class="brand-subtitle">
@@ -44,20 +36,10 @@
         <span class="a11y-label" id="lbl-text-size">Laki ng Teksto:</span>
         <div class="segmented-control" role="group" aria-labelledby="lbl-text-size">
           <button type="button" class="seg-btn" data-size="normal" aria-pressed="true">Normal</button>
-          <button type="button" class="seg-btn" data-size="large" aria-pressed="false">Malaki</button>
-          <button type="button" class="seg-btn" data-size="xlarge" aria-pressed="false">Pinakamalaki</button>
         </div>
       </div>
 
       <div class="a11y-group">
-        <button type="button" class="util-toggle" id="contrast-toggle-btn" aria-pressed="false">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9"/>
-            <path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>
-          </svg>
-          <span id="contrast-toggle-label">High Contrast: Sarado</span>
-        </button>
-
         <button type="button" class="util-toggle" id="tts-toggle-btn" aria-pressed="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
@@ -70,7 +52,6 @@
   </nav>
 
   <main class="kiosk-main">
-    <!-- SCREEN 1: WELCOME -->
     <section id="screen-welcome" class="kiosk-card" aria-labelledby="welcome-heading">
       <div class="welcome-eyebrow" id="welcome-eyebrow">CITY CIVIL REGISTRAR'S OFFICE</div>
       <h1 id="welcome-heading" class="welcome-title">Magandang araw po!</h1>
@@ -114,7 +95,6 @@
       </div>
     </section>
 
-    <!-- SCREEN 2A: SELECT DOCUMENT TYPE -->
     <section id="screen-doc-type" class="kiosk-card hidden" aria-labelledby="doc-type-heading">
       <h1 id="doc-type-heading">Anong dokumento po ang inyong hihilingin?</h1>
       <p id="doc-type-desc" class="screen-intro">
@@ -132,7 +112,6 @@
       </div>
     </section>
 
-    <!-- SCREEN 2B: SELECT INPUT METHOD -->
     <section id="screen-input-method" class="kiosk-card hidden" aria-labelledby="input-method-heading">
       <h1 id="input-method-heading">Paano po ninyo nais sumagot?</h1>
       <p id="input-method-desc" class="screen-intro">
@@ -182,7 +161,6 @@
       </div>
     </section>
 
-    <!-- SCREEN 3: REQUEST REQUIREMENTS -->
     <section id="screen-requirements" class="kiosk-card hidden" aria-labelledby="req-heading">
       <h1 id="req-heading">Mga Kailangan Bago Magsimula</h1>
       <p id="req-subtitle" class="screen-intro"></p>
@@ -216,7 +194,6 @@
       </div>
     </section>
 
-    <!-- SCREEN 4 & 5: CONVERSATIONAL FORM -->
     <section id="screen-form" class="kiosk-card hidden" aria-labelledby="question-heading">
       <div class="form-top-bar">
         <div class="progress-header">
@@ -237,12 +214,16 @@
         <div class="progress-fill" id="progress-fill" style="width: 10%;"></div>
       </div>
 
+      <div class="form-name-indicator" id="form-name-indicator" aria-live="polite">
+        <span class="form-name-label" id="form-name-label">Sinasagutang Form:</span>
+        <span class="form-name-value" id="form-name-value"></span>
+      </div>
+
       <div class="question-box">
         <h1 id="question-heading" class="question-text"></h1>
         <p id="question-hint" class="question-hint"></p>
       </div>
 
-      <!-- Voice Interaction Panel -->
       <div id="voice-panel" class="voice-panel" data-voice-state="ready" aria-live="polite">
         <div class="voice-panel-row">
           <div class="voice-status-wrap">
@@ -266,10 +247,8 @@
         </div>
       </div>
 
-      <!-- Select Choices -->
       <div id="select-choices-wrap" class="select-options-grid hidden"></div>
 
-      <!-- Editable Answer Input -->
       <div id="answer-input-wrap">
         <label for="answer-input" id="answer-input-label" class="answer-label">
           Ang inyong sagot (maaaring i-edit):
@@ -283,7 +262,6 @@
         </div>
       </div>
 
-      <!-- Validation Feedback -->
       <div id="form-feedback-banner" class="alert hidden" role="alert" aria-live="assertive"></div>
 
       <div class="nav-actions">
@@ -311,11 +289,13 @@
               <polyline points="12 5 19 12 12 19"/>
             </svg>
           </button>
+          <button type="button" id="btn-skip-question" class="btn hidden" title="Laktawan ang telepono">
+            <span id="btn-skip-label">Laktawan (Skip)</span>
+          </button>
         </div>
       </div>
     </section>
 
-    <!-- SCREEN 7: REVIEW ANSWERS -->
     <section id="screen-review" class="kiosk-card hidden" aria-labelledby="review-heading">
       <h1 id="review-heading">Suriin ang Inyong mga Sagot</h1>
       <p id="review-instruction" class="screen-intro">
@@ -342,7 +322,6 @@
       </div>
     </section>
 
-    <!-- SCREEN 8: PDF GENERATION, PREVIEW & PRINT -->
     <section id="screen-pdf" class="kiosk-card hidden" aria-labelledby="pdf-heading">
       <div id="pdf-loading" class="alert alert-info hidden" role="status">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -397,7 +376,6 @@
 
         <iframe id="pdf-preview-frame" class="pdf-preview-frame" title="Generated Request Form PDF Preview"></iframe>
 
-        <!-- Optional Resident Feedback -->
         <div class="feedback-box" id="resident-feedback-box">
           <h2 id="feedback-heading" style="margin-bottom: 4px;">Kumusta po ang paggamit ng GabAI? (Opsyonal)</h2>
           <div class="feedback-rate-row">

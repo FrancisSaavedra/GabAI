@@ -1,20 +1,26 @@
-"""Privacy-safe audit logging helper with a DBA audit bridge."""
+"""Privacy-safe audit logging helper."""
 
 from typing import Any, Optional
-import json
 import logging
 
-from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
-
-from app.models import AuditLog
+import psycopg
+from psycopg.types.json import Jsonb
 
 logger = logging.getLogger("gabai.audit")
 
 
+def resolve_details(details: Optional[dict[str, Any]], actor_role: str) -> dict[str, Any]:
+    """Return audit details, falling back to a safe non-PII summary when empty.
+
+    Keeps the ``metadata`` column meaningful (role + channel) instead of a bare
+    ``{}``, and lets the API normalise legacy rows stored before this metadata
+    existed. It never contains resident PII, passwords, or tokens.
+    """
+    return dict(details) if details else {"role": actor_role, "channel": "portal"}
+
+
 def log_audit(
-    db: Session,
+    conn: psycopg.Connection,
     *,
     actor_role: str,
     action: str,
@@ -23,55 +29,35 @@ def log_audit(
     actor_user_id: Optional[int] = None,
     details: Optional[dict[str, Any]] = None,
     ip_address: Optional[str] = None,
-) -> AuditLog:
-    """Record the app audit event and mirror a minimal event into gabai.audit_log.
+) -> int:
+    """Record one non-PII audit event in the DBA-owned ``gabai.audit_log`` table.
 
-    The app's own audit_logs row remains authoritative for app-specific details.
-    DBA actor/session foreign keys are deliberately NULL because app IDs are not
-    DBA IDs. App identifiers are recorded as metadata instead.
+    The DBA table's ``actor_user_id``/``session_id`` columns are foreign keys to
+    DBA tables the app does not populate, so they stay NULL and the app
+    identifiers (actor role, app actor id, ip) live in the jsonb ``metadata``
+    column instead. An empty ``details`` object is never persisted: a safe,
+    non-PII summary (role + channel) is used instead so the Admin UI can render
+    meaningful context rather than a bare ``{}``.
     """
-    safe_details = details or {}
-    entry = AuditLog(
-        actor_user_id=actor_user_id,
-        actor_role=actor_role,
-        action=action,
-        target_type=target_type,
-        target_id=str(target_id) if target_id is not None else None,
-        details=safe_details,
-        ip_address=ip_address,
-    )
-    db.add(entry)
-
-    # Mirror only non-PII identifiers/context. Do not copy resident answers,
-    # conversation transcripts, comments, or arbitrary details into the DBA log.
-    metadata = {
+    safe_details = resolve_details(details, actor_role)
+    record = {
         "source": "gabai_application",
+        "actor_role": actor_role[:32],
         "app_actor_user_id": actor_user_id,
-        "app_actor_role": actor_role[:32],
-        "app_target_id": str(target_id) if target_id is not None else None,
+        "ip_address": ip_address,
+        "details": safe_details,
     }
-    try:
-        # A savepoint prevents a bridge failure from breaking the resident/staff
-        # workflow or the app's own audit_logs insert.
-        with db.begin_nested():
-            db.execute(
-                text(
-                    """
-                    INSERT INTO gabai.audit_log
-                        (actor_user_id, session_id, action, entity_name, entity_id, metadata)
-                    VALUES
-                        (NULL, NULL, :action, :entity_name, NULL, CAST(:metadata AS jsonb))
-                    """
-                ),
-                {
-                    "action": action[:40],
-                    "entity_name": target_type[:60],
-                    "metadata": json.dumps(metadata),
-                },
-            )
-    except SQLAlchemyError:
-        # Keep the primary app workflow operational if DBA mirroring is
-        # temporarily unavailable. The failure is visible in the server log.
-        logger.exception("Could not mirror GabAI application event into gabai.audit_log")
-
-    return entry
+    row = conn.execute(
+        """
+        INSERT INTO audit_log (action, entity_name, entity_id, occurred_at, metadata)
+        VALUES (%s, %s, %s, now(), %s)
+        RETURNING audit_id
+        """,
+        (
+            action[:40],
+            target_type[:60],
+            str(target_id)[:100] if target_id is not None else None,
+            Jsonb(record),
+        ),
+    ).fetchone()
+    return row["audit_id"] if row else None

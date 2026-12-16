@@ -10,6 +10,13 @@ import httpx
 
 from app.config import Settings
 
+ADDRESS_STT_PROMPT = (
+    "Philippine home address with segments separated by commas: "
+    "House/Block/Lot No., Street/Subdivision/Purok/Sitio, Barangay, "
+    "City/Municipality, Province. "
+    "Example: 123 Rizal Street, Barangay San Isidro, Santo Tomas, Batangas."
+)
+
 
 async def transcribe_audio_ephemeral(
     audio_bytes: bytes,
@@ -17,6 +24,7 @@ async def transcribe_audio_ephemeral(
     content_type: str,
     language: str,
     settings: Settings,
+    context: str = "",
 ) -> dict:
     """Transcribe uploaded audio bytes in memory via env-configured STT provider."""
     provider = settings.stt_provider.lower().strip()
@@ -38,12 +46,15 @@ async def transcribe_audio_ephemeral(
     )
 
     try:
+        data = {"model": settings.stt_model, "language": lang_code}
+        if context == "address":
+            data["prompt"] = ADDRESS_STT_PROMPT
         async with httpx.AsyncClient(timeout=20.0) as client:
             resp = await client.post(
                 endpoint,
                 headers={"Authorization": f"Bearer {settings.stt_api_key}"},
                 files={"file": (filename or "speech.webm", audio_bytes, content_type or "audio/webm")},
-                data={"model": settings.stt_model, "language": lang_code},
+                data=data,
             )
             resp.raise_for_status()
             payload = resp.json()

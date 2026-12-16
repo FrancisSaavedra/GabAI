@@ -7,7 +7,7 @@ from app.services.voice import transcribe_audio_ephemeral
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 
-MAX_AUDIO_BYTES = 5 * 1024 * 1024  # 5 MB limit
+MAX_AUDIO_BYTES = 5 * 1024 * 1024
 
 
 @router.get("/status")
@@ -30,6 +30,7 @@ def voice_status(settings: Settings = Depends(get_settings)):
 async def transcribe_audio(
     audio: UploadFile = File(...),
     language: str = Form(default="fil"),
+    context: str = Form(default=""),
     settings: Settings = Depends(get_settings),
 ):
     """Accept audio strictly in memory and discard immediately after transcription."""
@@ -51,7 +52,7 @@ async def transcribe_audio(
         content_type=audio.content_type or "audio/webm",
         language=language,
         settings=settings,
+        context=context,
     )
-    # Explicitly clear buffer reference
     del audio_bytes
     return result

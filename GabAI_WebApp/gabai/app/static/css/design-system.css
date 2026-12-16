@@ -1,8 +1,3 @@
-/* GabAI Design System — Refined Government Service Portal
-   Primary Maroon: #800000 | Dark Maroon: #650000
-   Background: #F5F6F8 | Surface: #FFFFFF | Soft Accent: #F7EEEE
-   Primary Text: #202124 | Secondary Text: #60666F | Border: #E1E4E8
-*/
 
 :root {
   --color-primary: #800000;
@@ -26,13 +21,12 @@
 
   --font-sans: "Inter", "IBM Plex Sans", "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
 
-  /* Baseline Typography Scale (Normal = 18px body, 22px section, 30px title) */
-  --text-title: 1.875rem;       /* 30px */
-  --text-section: 1.375rem;     /* 22px */
-  --text-body: 1.125rem;        /* 18px */
-  --text-secondary: 1rem;       /* 16px */
-  --text-button: 1.0625rem;     /* 17px */
-  --text-caption: 0.875rem;     /* 14px */
+  --text-title: 1.875rem;
+  --text-section: 1.375rem;
+  --text-body: 1.125rem;
+  --text-secondary: 1rem;
+  --text-button: 1.0625rem;
+  --text-caption: 0.875rem;
   --line-height: 1.55;
 
   --radius-sm: 6px;
@@ -42,39 +36,21 @@
 }
 
 html[data-text-size="large"] {
-  --text-title: 2.125rem;       /* 34px */
-  --text-section: 1.5625rem;    /* 25px */
-  --text-body: 1.25rem;         /* 20px */
-  --text-secondary: 1.125rem;   /* 18px */
-  --text-button: 1.1875rem;     /* 19px */
+  --text-title: 2.125rem;
+  --text-section: 1.5625rem;
+  --text-body: 1.25rem;
+  --text-secondary: 1.125rem;
+  --text-button: 1.1875rem;
   --text-caption: 0.95rem;
 }
 
 html[data-text-size="xlarge"] {
-  --text-title: 2.375rem;       /* 38px */
-  --text-section: 1.75rem;      /* 28px */
-  --text-body: 1.4375rem;       /* 23px */
-  --text-secondary: 1.25rem;    /* 20px */
-  --text-button: 1.3125rem;     /* 21px */
+  --text-title: 2.375rem;
+  --text-section: 1.75rem;
+  --text-body: 1.4375rem;
+  --text-secondary: 1.25rem;
+  --text-button: 1.3125rem;
   --text-caption: 1.0625rem;
-}
-
-html[data-contrast="high"] {
-  --color-bg: #ffffff;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #ffffff;
-  --color-primary-soft: #f5e6e6;
-  --color-text: #000000;
-  --color-muted: #111111;
-  --color-border: #000000;
-  --color-border-strong: #000000;
-  --color-primary: #650000;
-  --color-primary-hover: #420000;
-  --color-success: #0b4f1e;
-  --color-warning: #663c00;
-  --color-error: #8f0000;
-  --color-focus: #000000;
-  --shadow-subtle: none;
 }
 
 *,
@@ -129,7 +105,6 @@ h2 {
   border: 0;
 }
 
-/* Standardized Buttons — Moderate radius, consistent height, clear states */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -219,7 +194,6 @@ h2 {
   flex-shrink: 0;
 }
 
-/* Status Banners */
 .alert {
   display: flex;
   align-items: flex-start;
@@ -267,7 +241,6 @@ h2 {
   color: var(--color-text);
 }
 
-/* Form Inputs — Senior-accessible sizing, restrained styling */
 .input-lg,
 .select-lg,
 .textarea-lg {
@@ -297,7 +270,6 @@ h2 {
   resize: vertical;
 }
 
-/* Badges */
 .badge {
   display: inline-flex;
   align-items: center;

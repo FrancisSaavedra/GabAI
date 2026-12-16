@@ -3,14 +3,13 @@
 from pathlib import Path
 from pypdf import PdfReader
 
-from app.models import RequestSession
+from app.db import load_session_bundle
 from app.services.pdf_generator import generate_request_pdf
 
 
 def test_generate_sample_pdf_and_overlay_official_pdf(test_env, tmp_path: Path):
-    client, SessionLocal, settings = test_env
+    client, open_conn, settings = test_env
 
-    # Create resident session
     res = client.post(
         "/api/resident/sessions",
         json={"document_type_code": "FORM_1A", "language": "fil", "input_mode": "text"},
@@ -19,7 +18,6 @@ def test_generate_sample_pdf_and_overlay_official_pdf(test_env, tmp_path: Path):
     sess_data = res.json()
     ref = sess_data["reference_code"]
 
-    # Fill sample answers
     sample_values = {
         "requester_full_name": "Elena Santos Villanueva",
         "relationship_to_owner": "Sarili (Self)",
@@ -46,25 +44,9 @@ def test_generate_sample_pdf_and_overlay_official_pdf(test_env, tmp_path: Path):
         assert ans_res.status_code == 200
         assert ans_res.json()["accepted"] is True
 
-    # Generate PDF via service directly
-    with SessionLocal() as db:
-        from sqlalchemy import select
-        from sqlalchemy.orm import joinedload
-        from app.models import FormTemplate
-
-        sess = (
-            db.execute(
-                select(RequestSession)
-                .options(
-                    joinedload(RequestSession.template).joinedload(FormTemplate.fields),
-                    joinedload(RequestSession.template).joinedload(FormTemplate.document_type),
-                    joinedload(RequestSession.answers),
-                )
-                .where(RequestSession.reference_code == ref)
-            )
-            .unique()
-            .scalar_one()
-        )
+    with open_conn() as db:
+        sess = load_session_bundle(db, ref)
+        assert sess is not None
         out_path, file_name, sha256, is_sample = generate_request_pdf(sess, settings)
         assert out_path.is_file()
         assert is_sample is True
@@ -79,20 +61,15 @@ def test_generate_sample_pdf_and_overlay_official_pdf(test_env, tmp_path: Path):
 def test_overlay_onto_uploaded_official_pdf(test_env, tmp_path: Path):
     from reportlab.pdfgen import canvas
     from reportlab.lib.pagesizes import LETTER
-    from sqlalchemy import select
-    from sqlalchemy.orm import joinedload
-    from app.models import FormTemplate
 
-    client, SessionLocal, settings = test_env
+    client, _, settings = test_env
 
-    # Create a minimal mock official PDF template on disk
     official_pdf = tmp_path / "official_1a.pdf"
     c = canvas.Canvas(str(official_pdf), pagesize=LETTER)
     c.drawString(50, 740, "OFFICIAL CCRO BLANK FORM 1A")
     c.showPage()
     c.save()
 
-    # Log in as admin and upload official PDF to template 1
     login_admin = client.post(
         "/api/auth/login",
         json={"username": settings.seed_admin_username, "password": settings.seed_admin_password},
@@ -112,7 +89,6 @@ def test_overlay_onto_uploaded_official_pdf(test_env, tmp_path: Path):
     assert up.status_code == 200
     assert up.json()["is_sample_template"] is False
 
-    # Create session and answer required fields
     sess_data = client.post(
         "/api/resident/sessions",
         json={"document_type_code": "FORM_1A", "language": "fil", "input_mode": "text"},

@@ -1,45 +1,187 @@
-"""Database engine, session management, and idempotent schema/seed initialization."""
+"""PostgreSQL connection pooling and idempotent schema/seed initialization."""
 
+from contextlib import contextmanager
+from queue import Empty, Full, LifoQueue
+import threading
 from typing import Generator
 
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session, sessionmaker
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 from app.config import Settings, get_settings
-from app.models import (
-    Base,
-    DocumentRequirement,
-    DocumentType,
-    FormField,
-    FormTemplate,
-    Role,
-    StaffUser,
-    SystemLabel,
-)
 
 
-def create_db_engine(database_url: str):
-    connect_args = {}
-    if database_url.startswith("sqlite"):
-        connect_args = {"check_same_thread": False}
-    elif database_url.startswith("postgresql"):
-        # Keep the DBA schema (gabai) intact. Unqualified application tables
-        # are created/read in gabai_app first, with public as fallback.
-        connect_args = {"connect_timeout": 5, "options": "-csearch_path=gabai_app"}
-    return create_engine(database_url, pool_pre_ping=True, future=True, connect_args=connect_args)
+class Row:
+    """Lightweight attribute- and key-accessible view over one database row."""
+
+    def __init__(self, data: dict | None = None, **extra):
+        self.__dict__.update(data or {})
+        self.__dict__.update(extra)
+
+    def __getitem__(self, key: str):
+        return self.__dict__[key]
+
+    def get(self, key: str, default=None):
+        return self.__dict__.get(key, default)
+
+
+def normalize_dsn(database_url: str) -> str:
+    """Turn a driver-suffixed URL into a libpq DSN understood by psycopg."""
+    for prefix in ("postgresql+psycopg://", "postgresql+psycopg2://", "postgres://"):
+        if database_url.startswith(prefix):
+            return "postgresql://" + database_url[len(prefix):]
+    return database_url
+
+
+def fetch_all(conn: psycopg.Connection, sql: str, params=None) -> list[Row]:
+    """Run a query and return every row wrapped in :class:`Row`."""
+    return [Row(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def fetch_one(conn: psycopg.Connection, sql: str, params=None) -> Row | None:
+    """Run a query and return the first row (or ``None``) wrapped in :class:`Row`."""
+    row = conn.execute(sql, params).fetchone()
+    return Row(row) if row else None
+
+
+def fetch_scalar(conn: psycopg.Connection, sql: str, params=None):
+    """Run a single-column query and return the scalar value (or ``None``)."""
+    row = conn.execute(sql, params).fetchone()
+    return next(iter(row.values())) if row else None
+
+
+def insert_returning_id(conn: psycopg.Connection, sql: str, params=None) -> int:
+    """Run an ``INSERT ... RETURNING id`` and return the new primary key."""
+    return fetch_scalar(conn, sql, params)
+
+
+def load_session_bundle(conn: psycopg.Connection, reference_code: str) -> Row | None:
+    """Load a request session with its template, fields, answers, and related rows."""
+    session = fetch_one(
+        conn, "SELECT * FROM request_sessions WHERE reference_code = %s", (reference_code.strip(),)
+    )
+    if not session:
+        return None
+    template = fetch_one(conn, "SELECT * FROM form_templates WHERE id = %s", (session.template_id,))
+    if template:
+        template.document_type = fetch_one(
+            conn, "SELECT * FROM document_types WHERE id = %s", (template.document_type_id,)
+        )
+        template.fields = fetch_all(
+            conn,
+            "SELECT * FROM form_fields WHERE template_id = %s ORDER BY sort_order, id",
+            (template.id,),
+        )
+    session.template = template
+    session.answers = fetch_all(
+        conn, "SELECT * FROM form_answers WHERE session_id = %s ORDER BY id", (session.id,)
+    )
+    session.turns = fetch_all(
+        conn,
+        "SELECT * FROM conversation_turns WHERE session_id = %s ORDER BY turn_number, id",
+        (session.id,),
+    )
+    session.validation_flags = fetch_all(
+        conn, "SELECT * FROM validation_flags WHERE session_id = %s ORDER BY id", (session.id,)
+    )
+    session.feedback_entries = fetch_all(
+        conn, "SELECT * FROM feedback WHERE session_id = %s ORDER BY id", (session.id,)
+    )
+    session.generated_document = fetch_one(
+        conn, "SELECT * FROM generated_documents WHERE session_id = %s", (session.id,)
+    )
+    session.reviewer = (
+        fetch_one(conn, "SELECT id, full_name FROM staff_users WHERE id = %s", (session.reviewed_by,))
+        if session.reviewed_by
+        else None
+    )
+    return session
+
+
+class ConnectionPool:
+    """Small thread-safe pool of psycopg connections."""
+
+    def __init__(self, database_url: str, max_size: int = 10, **connect_kwargs):
+        self._dsn = normalize_dsn(database_url)
+        self._connect_kwargs = connect_kwargs
+        self._max_size = max_size
+        self._idle: LifoQueue = LifoQueue(maxsize=max_size)
+        self._lock = threading.Lock()
+        self._size = 0
+
+    def _new_connection(self) -> psycopg.Connection:
+        return psycopg.connect(self._dsn, row_factory=dict_row, **self._connect_kwargs)
+
+    def acquire(self) -> psycopg.Connection:
+        try:
+            conn = self._idle.get_nowait()
+        except Empty:
+            with self._lock:
+                if self._size < self._max_size:
+                    self._size += 1
+                    return self._new_connection()
+            conn = self._idle.get()
+        if conn.closed:
+            with self._lock:
+                self._size -= 1
+            return self.acquire()
+        return conn
+
+    def release(self, conn: psycopg.Connection) -> None:
+        if conn.closed:
+            with self._lock:
+                self._size -= 1
+            return
+        try:
+            conn.rollback()
+        except psycopg.Error:
+            conn.close()
+            with self._lock:
+                self._size -= 1
+            return
+        try:
+            self._idle.put_nowait(conn)
+        except Full:
+            conn.close()
+            with self._lock:
+                self._size -= 1
+
+    def close_all(self) -> None:
+        while True:
+            try:
+                conn = self._idle.get_nowait()
+            except Empty:
+                break
+            conn.close()
+            with self._lock:
+                self._size -= 1
 
 
 _settings = get_settings()
-engine = create_db_engine(_settings.database_url)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+pool = ConnectionPool(
+    _settings.database_url,
+    max_size=10,
+    connect_timeout=5,
+    options=f"-csearch_path={_settings.db_schema},{_settings.audit_schema},public",
+)
 
 
-def get_db() -> Generator[Session, None, None]:
-    db = SessionLocal()
+@contextmanager
+def get_conn(conn_pool: "ConnectionPool | None" = None) -> Generator[psycopg.Connection, None, None]:
+    """Yield a pooled connection and always return it to the pool."""
+    source = conn_pool or pool
+    conn = source.acquire()
     try:
-        yield db
+        yield conn
     finally:
-        db.close()
+        source.release(conn)
+
+
+def get_db() -> Generator[psycopg.Connection, None, None]:
+    """FastAPI dependency that yields a pooled PostgreSQL connection."""
+    with get_conn() as conn:
+        yield conn
 
 
 DEFAULT_LABELS = [
@@ -135,10 +277,10 @@ def _sample_fields_for_code(code: str) -> list[dict]:
         "field_key": "contact_number",
         "label_fil": "Numero ng Telepono (Opsyonal)",
         "label_en": "Contact Number (Optional)",
-        "question_fil": "ANO PO ANG INYONG CONTACT NUMBER KUNG MAYROON?",
-        "question_en": "WHAT IS YOUR CONTACT NUMBER, IF AVAILABLE?",
-        "hint_fil": "Halimbawa: 09171234567. Maaaring laktawan kung wala.",
-        "hint_en": "Example: 09171234567. You may leave blank if none.",
+        "question_fil": "ANO PO ANG INYONG CONTACT NUMBER KUNG MAYROON? MAAARI PO ITONG LAKTAWAN KUNG WALA.",
+        "question_en": "WHAT IS YOUR CONTACT NUMBER, IF AVAILABLE? YOU MAY SKIP THIS IF NONE.",
+        "hint_fil": "Halimbawa: 09171234567. Kung wala, pindutin ang Laktawan o sabihing \"laktawan\".",
+        "hint_en": "Example: 09171234567. If none, press Skip or say \"skip\".",
         "field_type": "phone",
         "is_required": False,
         "requires_confirmation": False,
@@ -280,7 +422,7 @@ def _sample_fields_for_code(code: str) -> list[dict]:
             common_copies,
             common_contact,
         ]
-    else:  # FORM_3A
+    else:
         specific = [
             common_requester,
             common_relationship,
@@ -342,7 +484,6 @@ def _sample_fields_for_code(code: str) -> list[dict]:
             common_contact,
         ]
 
-    # Assign deterministic PDF layout coordinates on LETTER (612 x 792 pt)
     start_y = 605
     step_y = 44
     for idx, field in enumerate(specific, start=1):
@@ -359,47 +500,259 @@ def _sample_fields_for_code(code: str) -> list[dict]:
     return specific
 
 
-def init_and_seed_db(target_engine=None, settings: Settings | None = None) -> None:
+APP_DDL = """
+CREATE TABLE IF NOT EXISTS roles (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(32) NOT NULL UNIQUE,
+    description VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS staff_users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(64) NOT NULL UNIQUE,
+    full_name VARCHAR(150) NOT NULL,
+    email VARCHAR(150) UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    role_id INTEGER NOT NULL REFERENCES roles (id) ON DELETE RESTRICT,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    last_login_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_staff_users_role_id ON staff_users (role_id);
+
+CREATE TABLE IF NOT EXISTS document_types (
+    id SERIAL PRIMARY KEY,
+    code VARCHAR(32) NOT NULL UNIQUE,
+    name_fil VARCHAR(150) NOT NULL,
+    name_en VARCHAR(150) NOT NULL,
+    description_fil TEXT NOT NULL,
+    description_en TEXT NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS document_requirements (
+    id SERIAL PRIMARY KEY,
+    document_type_id INTEGER NOT NULL REFERENCES document_types (id) ON DELETE CASCADE,
+    title_fil VARCHAR(200) NOT NULL,
+    title_en VARCHAR(200) NOT NULL,
+    details_fil TEXT NOT NULL,
+    details_en TEXT NOT NULL,
+    is_placeholder BOOLEAN NOT NULL DEFAULT true,
+    sort_order INTEGER NOT NULL DEFAULT 1,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_doc_requirements_type ON document_requirements (document_type_id, sort_order);
+
+CREATE TABLE IF NOT EXISTS form_templates (
+    id SERIAL PRIMARY KEY,
+    document_type_id INTEGER NOT NULL REFERENCES document_types (id) ON DELETE RESTRICT,
+    name VARCHAR(200) NOT NULL,
+    version VARCHAR(32) NOT NULL DEFAULT '1.0-sample',
+    paper_size VARCHAR(16) NOT NULL DEFAULT 'LETTER',
+    official_pdf_path VARCHAR(500),
+    is_sample_template BOOLEAN NOT NULL DEFAULT true,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_by INTEGER REFERENCES staff_users (id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_form_templates_doc_type ON form_templates (document_type_id, is_active);
+CREATE INDEX IF NOT EXISTS idx_form_templates_created_by ON form_templates (created_by);
+
+CREATE TABLE IF NOT EXISTS form_fields (
+    id SERIAL PRIMARY KEY,
+    template_id INTEGER NOT NULL REFERENCES form_templates (id) ON DELETE CASCADE,
+    field_key VARCHAR(80) NOT NULL,
+    label_fil VARCHAR(200) NOT NULL,
+    label_en VARCHAR(200) NOT NULL,
+    question_fil TEXT NOT NULL,
+    question_en TEXT NOT NULL,
+    hint_fil TEXT NOT NULL DEFAULT '',
+    hint_en TEXT NOT NULL DEFAULT '',
+    field_type VARCHAR(32) NOT NULL,
+    is_required BOOLEAN NOT NULL DEFAULT true,
+    requires_confirmation BOOLEAN NOT NULL DEFAULT true,
+    validation_rules JSONB NOT NULL DEFAULT '{}'::jsonb,
+    pdf_layout JSONB NOT NULL DEFAULT '{}'::jsonb,
+    sort_order INTEGER NOT NULL DEFAULT 1,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    CONSTRAINT uq_template_field_key UNIQUE (template_id, field_key)
+);
+CREATE INDEX IF NOT EXISTS idx_form_fields_template_order ON form_fields (template_id, sort_order);
+
+CREATE TABLE IF NOT EXISTS request_sessions (
+    id SERIAL PRIMARY KEY,
+    reference_code VARCHAR(32) NOT NULL UNIQUE,
+    template_id INTEGER NOT NULL REFERENCES form_templates (id) ON DELETE RESTRICT,
+    language VARCHAR(8) NOT NULL DEFAULT 'fil',
+    input_mode VARCHAR(16) NOT NULL DEFAULT 'voice',
+    status VARCHAR(32) NOT NULL DEFAULT 'in_progress',
+    review_status VARCHAR(32) NOT NULL DEFAULT 'pending_review',
+    staff_notes TEXT,
+    reviewed_by INTEGER REFERENCES staff_users (id) ON DELETE SET NULL,
+    reviewed_at TIMESTAMP WITH TIME ZONE,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    purged_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_request_sessions_status ON request_sessions (status, review_status);
+CREATE INDEX IF NOT EXISTS idx_request_sessions_expires_at ON request_sessions (expires_at);
+CREATE INDEX IF NOT EXISTS idx_request_sessions_template_id ON request_sessions (template_id);
+CREATE INDEX IF NOT EXISTS idx_request_sessions_reviewed_by ON request_sessions (reviewed_by);
+
+CREATE TABLE IF NOT EXISTS conversation_turns (
+    id SERIAL PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES request_sessions (id) ON DELETE CASCADE,
+    field_id INTEGER REFERENCES form_fields (id) ON DELETE SET NULL,
+    turn_number INTEGER NOT NULL,
+    input_mode VARCHAR(16) NOT NULL,
+    prompt_text TEXT NOT NULL,
+    raw_transcript TEXT,
+    had_validation_error BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_conv_turns_session ON conversation_turns (session_id, turn_number);
+CREATE INDEX IF NOT EXISTS idx_conv_turns_field_id ON conversation_turns (field_id);
+
+CREATE TABLE IF NOT EXISTS form_answers (
+    id SERIAL PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES request_sessions (id) ON DELETE CASCADE,
+    field_id INTEGER NOT NULL REFERENCES form_fields (id) ON DELETE CASCADE,
+    answer_value TEXT NOT NULL,
+    normalized_value TEXT,
+    is_confirmed BOOLEAN NOT NULL DEFAULT false,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    CONSTRAINT uq_session_field_answer UNIQUE (session_id, field_id)
+);
+CREATE INDEX IF NOT EXISTS idx_form_answers_session ON form_answers (session_id);
+CREATE INDEX IF NOT EXISTS idx_form_answers_field_id ON form_answers (field_id);
+
+CREATE TABLE IF NOT EXISTS validation_flags (
+    id SERIAL PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES request_sessions (id) ON DELETE CASCADE,
+    field_id INTEGER REFERENCES form_fields (id) ON DELETE SET NULL,
+    rule_code VARCHAR(64) NOT NULL,
+    severity VARCHAR(16) NOT NULL DEFAULT 'error',
+    message_fil TEXT NOT NULL,
+    message_en TEXT NOT NULL,
+    resolved BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_validation_flags_session ON validation_flags (session_id, resolved);
+CREATE INDEX IF NOT EXISTS idx_validation_flags_field_id ON validation_flags (field_id);
+
+CREATE TABLE IF NOT EXISTS generated_documents (
+    id SERIAL PRIMARY KEY,
+    session_id INTEGER NOT NULL UNIQUE REFERENCES request_sessions (id) ON DELETE CASCADE,
+    template_id INTEGER NOT NULL REFERENCES form_templates (id) ON DELETE RESTRICT,
+    file_name VARCHAR(255) NOT NULL,
+    file_path VARCHAR(500),
+    sha256_hash VARCHAR(64) NOT NULL,
+    is_sample_output BOOLEAN NOT NULL DEFAULT true,
+    generated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    purged_at TIMESTAMP WITH TIME ZONE
+);
+CREATE INDEX IF NOT EXISTS idx_generated_documents_template_id ON generated_documents (template_id);
+
+CREATE TABLE IF NOT EXISTS feedback (
+    id SERIAL PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES request_sessions (id) ON DELETE CASCADE,
+    source_role VARCHAR(16) NOT NULL,
+    rating SMALLINT,
+    ease_label VARCHAR(40),
+    comment TEXT,
+    created_by INTEGER REFERENCES staff_users (id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    CONSTRAINT ck_rating_range CHECK (rating IS NULL OR (rating >= 1 AND rating <= 5))
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_session ON feedback (session_id);
+CREATE INDEX IF NOT EXISTS idx_feedback_created_by ON feedback (created_by);
+
+CREATE TABLE IF NOT EXISTS system_labels (
+    id SERIAL PRIMARY KEY,
+    label_key VARCHAR(100) NOT NULL UNIQUE,
+    category VARCHAR(64) NOT NULL DEFAULT 'ui',
+    text_fil TEXT NOT NULL,
+    text_en TEXT NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+"""
+
+AUDIT_DDL = """
+CREATE TABLE IF NOT EXISTS __AUDIT_SCHEMA__.audit_log (
+    audit_id SERIAL PRIMARY KEY,
+    action VARCHAR(40) NOT NULL,
+    entity_name VARCHAR(60) NOT NULL,
+    entity_id VARCHAR(100),
+    occurred_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+"""
+
+
+def _ensure_schema(conn: psycopg.Connection, schema_name: str) -> None:
+    """Create a schema if missing (safe to run repeatedly)."""
+    if not schema_name.isidentifier():
+        return
+    conn.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema_name}"')
+    conn.commit()
+
+
+def init_and_seed_db(settings: Settings | None = None) -> None:
     """Create tables if missing and insert idempotent initial seed data."""
     from app.security import hash_password
 
-    eng = target_engine or engine
     cfg = settings or get_settings()
-    Base.metadata.create_all(bind=eng)
+    conn = psycopg.connect(
+        normalize_dsn(cfg.database_url),
+        row_factory=dict_row,
+        connect_timeout=5,
+        options=f"-csearch_path={cfg.db_schema},{cfg.audit_schema},public",
+    )
+    try:
+        _ensure_schema(conn, cfg.db_schema)
+        _ensure_schema(conn, cfg.audit_schema)
+        conn.execute(APP_DDL)
+        conn.execute(AUDIT_DDL.replace("__AUDIT_SCHEMA__", cfg.audit_schema))
 
-    with Session(eng) as db:
-        # 1. Roles
-        roles_map: dict[str, Role] = {}
+        roles_map: dict[str, int] = {}
         for role_name, desc in [
             ("staff", "City Civil Registrar Office Staff - Reviews generated forms and provides verification feedback"),
             ("admin", "System Administrator - Manages staff accounts, form templates, requirements, rules, and reports"),
         ]:
-            role = db.execute(select(Role).where(Role.name == role_name)).scalar_one_or_none()
-            if not role:
-                role = Role(name=role_name, description=desc)
-                db.add(role)
-                db.flush()
-            roles_map[role_name] = role
+            role = fetch_one(conn, "SELECT id FROM roles WHERE name = %s", (role_name,))
+            if role:
+                roles_map[role_name] = role.id
+            else:
+                roles_map[role_name] = insert_returning_id(
+                    conn,
+                    "INSERT INTO roles (name, description, created_at) VALUES (%s, %s, now()) RETURNING id",
+                    (role_name, desc),
+                )
 
-        # 2. Initial Admin & Staff Accounts (only created if username does not exist)
         for username, full_name, email, pw, role_name in [
             (cfg.seed_admin_username, "CCRO System Administrator", "admin@santotomas-ccro.local", cfg.seed_admin_password, "admin"),
             (cfg.seed_staff_username, "CCRO Frontline Staff", "staff1@santotomas-ccro.local", cfg.seed_staff_password, "staff"),
         ]:
-            existing_user = db.execute(select(StaffUser).where(StaffUser.username == username)).scalar_one_or_none()
+            existing_user = fetch_one(conn, "SELECT id FROM staff_users WHERE username = %s", (username,))
             if not existing_user:
-                db.add(
-                    StaffUser(
-                        username=username,
-                        full_name=full_name,
-                        email=email,
-                        password_hash=hash_password(pw),
-                        role_id=roles_map[role_name].id,
-                        is_active=True,
-                    )
+                conn.execute(
+                    """
+                    INSERT INTO staff_users
+                        (username, full_name, email, password_hash, role_id, is_active, created_at, updated_at)
+                    VALUES (%s, %s, %s, %s, %s, true, now(), now())
+                    """,
+                    (username, full_name, email, hash_password(pw), roles_map[role_name]),
                 )
 
-        # 3. Document Types, Placeholder Requirements & Sample Templates
         doc_defs = [
             (
                 "FORM_1A",
@@ -428,22 +781,26 @@ def init_and_seed_db(target_engine=None, settings: Settings | None = None) -> No
         ]
 
         for code, n_fil, n_en, d_fil, d_en, tpl_name in doc_defs:
-            dt = db.execute(select(DocumentType).where(DocumentType.code == code)).scalar_one_or_none()
-            if not dt:
-                dt = DocumentType(
-                    code=code,
-                    name_fil=n_fil,
-                    name_en=n_en,
-                    description_fil=d_fil,
-                    description_en=d_en,
-                    is_active=True,
+            dt = fetch_one(conn, "SELECT id FROM document_types WHERE code = %s", (code,))
+            if dt:
+                doc_type_id = dt.id
+            else:
+                doc_type_id = insert_returning_id(
+                    conn,
+                    """
+                    INSERT INTO document_types
+                        (code, name_fil, name_en, description_fil, description_en, is_active, created_at)
+                    VALUES (%s, %s, %s, %s, %s, true, now())
+                    RETURNING id
+                    """,
+                    (code, n_fil, n_en, d_fil, d_en),
                 )
-                db.add(dt)
-                db.flush()
 
-            has_req = db.execute(
-                select(DocumentRequirement).where(DocumentRequirement.document_type_id == dt.id)
-            ).first()
+            has_req = fetch_one(
+                conn,
+                "SELECT id FROM document_requirements WHERE document_type_id = %s LIMIT 1",
+                (doc_type_id,),
+            )
             if not has_req:
                 reqs = [
                     (
@@ -469,55 +826,90 @@ def init_and_seed_db(target_engine=None, settings: Settings | None = None) -> No
                     ),
                 ]
                 for t_fil, t_en, det_fil, det_en, s_ord in reqs:
-                    db.add(
-                        DocumentRequirement(
-                            document_type_id=dt.id,
-                            title_fil=t_fil,
-                            title_en=t_en,
-                            details_fil=det_fil,
-                            details_en=det_en,
-                            is_placeholder=True,
-                            sort_order=s_ord,
-                            is_active=True,
-                        )
+                    conn.execute(
+                        """
+                        INSERT INTO document_requirements
+                            (document_type_id, title_fil, title_en, details_fil, details_en,
+                             is_placeholder, sort_order, is_active, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, true, %s, true, now(), now())
+                        """,
+                        (doc_type_id, t_fil, t_en, det_fil, det_en, s_ord),
                     )
 
-            has_tpl = db.execute(
-                select(FormTemplate).where(FormTemplate.document_type_id == dt.id)
-            ).first()
+            has_tpl = fetch_one(
+                conn,
+                "SELECT id FROM form_templates WHERE document_type_id = %s LIMIT 1",
+                (doc_type_id,),
+            )
             if not has_tpl:
-                tpl = FormTemplate(
-                    document_type_id=dt.id,
-                    name=tpl_name,
-                    version="1.0-sample",
-                    paper_size="LETTER",
-                    official_pdf_path=None,
-                    is_sample_template=True,
-                    is_active=True,
+                tpl_id = insert_returning_id(
+                    conn,
+                    """
+                    INSERT INTO form_templates
+                        (document_type_id, name, version, paper_size, official_pdf_path,
+                         is_sample_template, is_active, created_at, updated_at)
+                    VALUES (%s, %s, '1.0-sample', 'LETTER', NULL, true, true, now(), now())
+                    RETURNING id
+                    """,
+                    (doc_type_id, tpl_name),
                 )
-                db.add(tpl)
-                db.flush()
                 for fld in _sample_fields_for_code(code):
-                    db.add(FormField(template_id=tpl.id, **fld))
+                    conn.execute(
+                        """
+                        INSERT INTO form_fields
+                            (template_id, field_key, label_fil, label_en, question_fil, question_en,
+                             hint_fil, hint_en, field_type, is_required, requires_confirmation,
+                             validation_rules, pdf_layout, sort_order, is_active, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true, now(), now())
+                        """,
+                        (
+                            tpl_id,
+                            fld["field_key"],
+                            fld["label_fil"],
+                            fld["label_en"],
+                            fld["question_fil"],
+                            fld["question_en"],
+                            fld.get("hint_fil", ""),
+                            fld.get("hint_en", ""),
+                            fld["field_type"],
+                            fld.get("is_required", True),
+                            fld.get("requires_confirmation", True),
+                            Jsonb(fld.get("validation_rules", {})),
+                            Jsonb(fld.get("pdf_layout", {})),
+                            fld.get("sort_order", 1),
+                        ),
+                    )
 
-        # 4. System Labels
         for key, cat, t_fil, t_en in DEFAULT_LABELS:
-            existing_lbl = db.execute(select(SystemLabel).where(SystemLabel.label_key == key)).scalar_one_or_none()
+            existing_lbl = fetch_one(conn, "SELECT id FROM system_labels WHERE label_key = %s", (key,))
             if not existing_lbl:
-                db.add(SystemLabel(label_key=key, category=cat, text_fil=t_fil, text_en=t_en))
+                conn.execute(
+                    """
+                    INSERT INTO system_labels (label_key, category, text_fil, text_en, updated_at)
+                    VALUES (%s, %s, %s, %s, now())
+                    """,
+                    (key, cat, t_fil, t_en),
+                )
 
-        # 5. Ensure address/place validation flags are present on existing seeded fields
-        for fld in db.execute(select(FormField)).scalars().all():
+        for fld in fetch_all(conn, "SELECT id, field_key, validation_rules FROM form_fields"):
             rules = dict(fld.validation_rules or {})
+            changed = False
             if fld.field_key in ("birth_place", "death_place", "marriage_place") and "require_city_province" not in rules:
                 rules["require_city_province"] = True
-                fld.validation_rules = rules
+                changed = True
             elif fld.field_key == "requester_address" and "require_full_address" not in rules:
                 rules["require_full_address"] = True
-                fld.validation_rules = rules
+                changed = True
+            if changed:
+                conn.execute(
+                    "UPDATE form_fields SET validation_rules = %s, updated_at = now() WHERE id = %s",
+                    (Jsonb(rules), fld.id),
+                )
 
-        # 6. Strip legacy inline [SAMPLE PLACEHOLDER] tags from existing requirement rows
-        for req in db.execute(select(DocumentRequirement)).scalars().all():
+        for req in fetch_all(
+            conn, "SELECT id, title_fil, title_en, details_fil, details_en FROM document_requirements"
+        ):
+            updates: dict[str, str] = {}
             for attr in ("title_fil", "title_en", "details_fil", "details_en"):
                 val = getattr(req, attr) or ""
                 cleaned = (
@@ -529,6 +921,36 @@ def init_and_seed_db(target_engine=None, settings: Settings | None = None) -> No
                     .strip()
                 )
                 if cleaned != val:
-                    setattr(req, attr, cleaned)
+                    updates[attr] = cleaned
+            if updates:
+                set_clause = ", ".join(f"{col} = %s" for col in updates)
+                conn.execute(
+                    f"UPDATE document_requirements SET {set_clause}, updated_at = now() WHERE id = %s",
+                    (*updates.values(), req.id),
+                )
 
-        db.commit()
+        conn.execute(
+            """
+            UPDATE form_fields
+            SET is_required = false,
+                question_fil = %s,
+                question_en = %s,
+                hint_fil = %s,
+                hint_en = %s,
+                updated_at = now()
+            WHERE field_key = 'contact_number'
+            """,
+            (
+                "ANO PO ANG INYONG CONTACT NUMBER KUNG MAYROON? MAAARI PO ITONG LAKTAWAN KUNG WALA.",
+                "WHAT IS YOUR CONTACT NUMBER, IF AVAILABLE? YOU MAY SKIP THIS IF NONE.",
+                "Halimbawa: 09171234567. Kung wala, pindutin ang Laktawan o sabihing \"laktawan\".",
+                "Example: 09171234567. If none, press Skip or say \"skip\".",
+            ),
+        )
+
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()

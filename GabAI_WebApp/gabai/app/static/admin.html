@@ -1,11 +1,11 @@
-<!DOCTYPE html>
+﻿﻿﻿﻿﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GabAI — Administrator Dashboard</title>
-  <link rel="stylesheet" href="/static/css/design-system.css" />
-  <link rel="stylesheet" href="/static/css/portal.css" />
+  <link rel="stylesheet" href="/static/css/design-system.css?v=9" />
+  <link rel="stylesheet" href="/static/css/portal.css?v=10" />
 </head>
 <body>
   <header class="portal-header">
@@ -31,36 +31,89 @@
       <button type="button" class="tab-btn" data-tab="requirements">Requirements</button>
       <button type="button" class="tab-btn" data-tab="labels">Language &amp; Labels</button>
       <button type="button" class="tab-btn" data-tab="audit">Audit Logs</button>
+      <button type="button" class="tab-btn" data-tab="dbroles">DB Roles &amp; Privileges</button>
+      <button type="button" class="tab-btn" data-tab="dbhealth">Database High Availability</button>
     </div>
 
-    <!-- 1. OVERVIEW & REPORTS -->
     <section id="tab-overview">
-      <div class="kpi-grid">
-        <div class="kpi-card"><div class="kpi-label">Total Sessions</div><div class="kpi-value" id="rep-total">0</div></div>
-        <div class="kpi-card"><div class="kpi-label">Purged (Privacy)</div><div class="kpi-value" id="rep-purged">0</div></div>
-        <div class="kpi-card"><div class="kpi-label">Validation Flags</div><div class="kpi-value" id="rep-flags">0</div></div>
-        <div class="kpi-card"><div class="kpi-label">Avg Resident Rating</div><div class="kpi-value" id="rep-rating">—</div></div>
+      <div class="section-intro">
+        <h1 class="section-title">Reports &amp; Cleanup</h1>
+        <p class="section-subtitle">
+          Monitor system usage metrics, AI normalization status, and purge expired resident session data
+          for Data Privacy compliance.
+        </p>
       </div>
-      <div class="panel-card">
-        <div class="panel-header">
-          <h2 style="margin: 0;">Aggregated Usage &amp; Privacy Retention Cleanup</h2>
-          <button type="button" id="btn-run-cleanup" class="btn btn-danger btn-sm">Run Expired Session Cleanup Now</button>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Sessions</div>
+          <div class="kpi-value" id="rep-total">0</div>
+          <p class="kpi-hint">Resident form sessions created in the system.</p>
         </div>
-        <div id="reports-breakdown" class="portal-form-grid"></div>
+        <div class="kpi-card">
+          <div class="kpi-label">Purged (Privacy)</div>
+          <div class="kpi-value" id="rep-purged">0</div>
+          <p class="kpi-hint">Retention rule: sessions older than <strong>24 hours</strong> have resident answers, raw transcripts, and generated PDFs permanently deleted.</p>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Validation Flags</div>
+          <div class="kpi-value" id="rep-flags">0</div>
+          <p class="kpi-hint">Answers flagged for staff review due to possible errors.</p>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Resident Rating</div>
+          <div class="kpi-value" id="rep-rating">—</div>
+          <p class="kpi-hint">Average form quality rating given by staff (1–5).</p>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header" style="align-items: flex-start;">
+          <div>
+            <h2 style="margin: 0;">Aggregated Usage &amp; Privacy Retention Cleanup</h2>
+            <p class="panel-subtitle">
+              Breakdown of sessions by document type, input mode, language, and review status.
+            </p>
+          </div>
+          <div class="cleanup-action">
+            <button type="button" id="btn-run-cleanup" class="btn btn-danger btn-sm"
+              title="Permanently deletes personal data for sessions older than the 24-hour retention window.">
+              Run Expired Session Cleanup Now
+            </button>
+          </div>
+        </div>
+        <div id="reports-breakdown" class="breakdown-grid"></div>
       </div>
     </section>
 
-    <!-- 2. STAFF ACCOUNTS -->
     <section id="tab-users" class="panel-card hidden">
-      <div class="panel-header">
-        <h2 style="margin: 0;">Staff &amp; Admin Accounts</h2>
+      <div class="panel-header" style="align-items: flex-start;">
+        <div>
+          <h2 style="margin: 0;">Staff &amp; Admin Accounts</h2>
+          <p class="panel-subtitle">
+            Manage login access for CCRO Staff and Administrators &mdash; create accounts, assign roles,
+            and activate or deactivate sign-in access.
+          </p>
+        </div>
       </div>
-      <form id="create-user-form" style="margin-bottom: 24px; padding-bottom: 18px; border-bottom: 2px solid var(--color-border);">
+      <form id="create-user-form" autocomplete="off" style="margin-bottom: 24px; padding-bottom: 18px; border-bottom: 2px solid var(--color-border);">
         <div class="portal-form-grid">
-          <div class="form-group"><label for="new-username">Username</label><input id="new-username" class="input-md" required /></div>
-          <div class="form-group"><label for="new-fullname">Full Name</label><input id="new-fullname" class="input-md" required /></div>
-          <div class="form-group"><label for="new-email">Email</label><input id="new-email" type="email" class="input-md" /></div>
-          <div class="form-group"><label for="new-password">Password (min 8 chars)</label><input id="new-password" type="password" minlength="8" class="input-md" required /></div>
+          <div class="form-group">
+            <label for="new-username">Username</label>
+            <input id="new-username" class="input-md" autocomplete="off" required />
+          </div>
+          <div class="form-group">
+            <label for="new-fullname">Full Name</label>
+            <input id="new-fullname" class="input-md" autocomplete="off" required />
+          </div>
+          <div class="form-group">
+            <label for="new-email">Email</label>
+            <input id="new-email" type="email" class="input-md" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label for="new-password">Password <span class="field-hint">(min 8 characters)</span></label>
+            <input id="new-password" type="password" minlength="8" class="input-md" autocomplete="new-password" required />
+          </div>
           <div class="form-group">
             <label for="new-role">Role</label>
             <select id="new-role" class="select-md">
@@ -68,8 +121,11 @@
               <option value="admin">Administrator</option>
             </select>
           </div>
+          <div class="form-group form-group-action">
+            <button type="submit" class="btn btn-primary btn-sm">Create Account</button>
+          </div>
         </div>
-        <button type="submit" class="btn btn-primary btn-sm">Create Account</button>
+        <div id="user-form-alert" class="alert hidden" role="status" style="margin: 4px 0 0;"></div>
       </form>
       <div class="table-wrap">
         <table class="data-table">
@@ -79,18 +135,26 @@
           <tbody id="users-tbody"></tbody>
         </table>
       </div>
+      <p class="field-hint" style="margin: 12px 0 0;">
+        Note: You cannot deactivate the account you are currently signed in with.
+      </p>
     </section>
 
-    <!-- 3. FORM TEMPLATES & FIELDS -->
     <section id="tab-templates" class="hidden">
       <div class="panel-card">
-        <div class="panel-header">
-          <h2 style="margin: 0;">Form Templates (Form 1A / 2A / 3A)</h2>
+        <div class="panel-header" style="align-items: flex-start;">
+          <div>
+            <h2 style="margin: 0;">Form Templates (Form 1A / 2A / 3A)</h2>
+            <p class="panel-subtitle">
+              Customize the questions and fields residents answer. Click <strong>Edit Fields</strong> to
+              manage a form&rsquo;s questions.
+            </p>
+          </div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
-              <tr><th>Code</th><th>Name</th><th>Version</th><th>Paper</th><th>Type</th><th>Fields</th><th>Official PDF Upload</th><th>Manage Fields</th></tr>
+              <tr><th>Code</th><th>Name</th><th>Version</th><th>Paper</th><th>Type</th><th>Fields</th><th>Manage Fields</th></tr>
             </thead>
             <tbody id="templates-tbody"></tbody>
           </table>
@@ -104,7 +168,11 @@
         <form id="field-form" style="margin-bottom: 22px; padding-bottom: 18px; border-bottom: 2px solid var(--color-border);">
           <input type="hidden" id="edit-field-id" value="" />
           <div class="portal-form-grid">
-            <div class="form-group"><label for="fld-key">Field Key (snake_case)</label><input id="fld-key" class="input-md" required /></div>
+            <div class="form-group">
+              <label for="fld-key">Field Key (snake_case)</label>
+              <input id="fld-key" class="input-md" required placeholder="auto-generated from label" />
+              <p class="field-hint">Auto-filled from the English (or Filipino) label. You can change it if needed.</p>
+            </div>
             <div class="form-group"><label for="fld-type">Field Type</label>
               <select id="fld-type" class="select-md">
                 <option value="text">text</option>
@@ -128,18 +196,68 @@
           <div class="portal-form-grid">
             <div class="form-group"><label for="fld-q-fil">Filipino Question</label><textarea id="fld-q-fil" class="textarea-md" required></textarea></div>
             <div class="form-group"><label for="fld-q-en">English Question</label><textarea id="fld-q-en" class="textarea-md" required></textarea></div>
-            <div class="form-group"><label for="fld-rules">Validation Rules (JSON)</label><textarea id="fld-rules" class="textarea-md">{}</textarea></div>
-            <div class="form-group"><label for="fld-pdf">PDF Coordinates (JSON: page, x, y, width, font_size)</label><textarea id="fld-pdf" class="textarea-md">{"page":1,"x":235,"y":500,"width":320,"font_size":10.5}</textarea></div>
           </div>
+
+          <fieldset id="rules-section" class="field-section">
+            <legend>Validation Rules</legend>
+            <p class="section-hint">Optional checks applied to the resident&rsquo;s answer. Leave a box blank for no limit.</p>
+            <div class="rule-grid">
+              <div class="form-group"><label for="rule-min-length">Min Length</label><input id="rule-min-length" type="number" min="0" class="input-md" placeholder="e.g. 3" /></div>
+              <div class="form-group"><label for="rule-max-length">Max Length</label><input id="rule-max-length" type="number" min="0" class="input-md" placeholder="e.g. 150" /></div>
+              <div class="form-group"><label for="rule-min-value">Min Value</label><input id="rule-min-value" type="number" class="input-md" placeholder="e.g. 1" /></div>
+              <div class="form-group"><label for="rule-max-value">Max Value</label><input id="rule-max-value" type="number" class="input-md" placeholder="e.g. 10" /></div>
+              <div class="form-group"><label for="rule-min-year">Min Year</label><input id="rule-min-year" type="number" class="input-md" placeholder="e.g. 1900" /></div>
+            </div>
+            <div class="rule-checks">
+              <label><input type="checkbox" id="rule-no-future-date" /> Disallow Future Dates</label>
+              <label><input type="checkbox" id="rule-phone-ph" /> PH Mobile Format</label>
+              <label><input type="checkbox" id="rule-require-city" /> Require City / Province</label>
+              <label><input type="checkbox" id="rule-require-address" /> Require Full Address</label>
+              <label><input type="checkbox" id="rule-name-format" /> Name Format (letters only)</label>
+            </div>
+            <div id="choices-editor" class="choices-editor hidden">
+              <div class="choices-head">
+                <span class="choices-title">Choices (used for Select fields)</span>
+                <button type="button" id="btn-add-choice" class="btn btn-outline btn-sm">Add Choice</button>
+              </div>
+              <p class="choices-hint">Stored Value is what gets saved with the form. Leave it blank to copy the English label automatically.</p>
+              <div class="choices-columns" aria-hidden="true">
+                <span>Stored Value</span>
+                <span>Filipino Label</span>
+                <span>English Label</span>
+                <span></span>
+              </div>
+              <div id="choices-list"></div>
+            </div>
+          </fieldset>
+
+          <details class="advanced-json">
+            <summary>Advanced: Validation Rules JSON (optional)</summary>
+            <div class="json-field-head">
+              <span class="field-hint">For uncommon options. Values set above take precedence on save; extra keys are kept.</span>
+              <button type="button" class="btn btn-outline btn-sm format-json-btn" data-target="fld-rules">Format JSON</button>
+            </div>
+            <textarea id="fld-rules" class="textarea-md" spellcheck="false">{}</textarea>
+            <p id="fld-rules-error" class="json-error hidden" role="alert"></p>
+          </details>
+
           <div style="display: flex; gap: 10px;">
             <button type="submit" class="btn btn-primary btn-sm">Save Field</button>
             <button type="button" id="btn-reset-field-form" class="btn btn-outline btn-sm">Clear / New Field</button>
           </div>
         </form>
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table fields-table">
+            <colgroup>
+              <col class="col-order" />
+              <col class="col-key" />
+              <col class="col-type" />
+              <col class="col-question" />
+              <col class="col-rules" />
+              <col class="col-actions" />
+            </colgroup>
             <thead>
-              <tr><th>Order</th><th>Key</th><th>Type</th><th>Filipino Question</th><th>Rules</th><th>PDF Pos</th><th>Actions</th></tr>
+              <tr><th>#</th><th>Key</th><th>Type</th><th>Questions (FIL / EN)</th><th>Rules</th><th>Actions</th></tr>
             </thead>
             <tbody id="fields-tbody"></tbody>
           </table>
@@ -147,16 +265,37 @@
       </div>
     </section>
 
-    <!-- 4. REQUIREMENTS -->
     <section id="tab-requirements" class="panel-card hidden">
-      <div class="panel-header"><h2 style="margin: 0;">Document Requirements Checklist</h2></div>
+      <div class="panel-header">
+        <div>
+          <h2 style="margin: 0;">Document Requirements Checklist</h2>
+          <p class="panel-subtitle">
+            These items tell residents which documents and steps are needed for each form type. Mark an
+            item as placeholder until the CCRO has verified the official wording.
+          </p>
+        </div>
+      </div>
       <form id="req-form" style="margin-bottom: 22px; padding-bottom: 18px; border-bottom: 2px solid var(--color-border);">
         <input type="hidden" id="edit-req-id" value="" />
         <div class="portal-form-grid">
-          <div class="form-group"><label for="req-doc-type">Document Type</label><select id="req-doc-type" class="select-md"></select></div>
-          <div class="form-group"><label for="req-order">Sort Order</label><input id="req-order" type="number" min="1" value="1" class="input-md" required /></div>
-          <div class="form-group"><label for="req-title-fil">Title (Filipino)</label><input id="req-title-fil" class="input-md" required /></div>
-          <div class="form-group"><label for="req-title-en">Title (English)</label><input id="req-title-en" class="input-md" required /></div>
+          <div class="form-group">
+            <label for="req-doc-type">Document Type</label>
+            <select id="req-doc-type" class="select-md" title="Which form this requirement belongs to"></select>
+          </div>
+          <div class="form-group">
+            <label for="req-order">Sort Order</label>
+            <input id="req-order" type="number" min="1" value="1" class="input-md" title="Position in the checklist (1 = shown first)" required />
+          </div>
+        </div>
+        <div class="portal-form-grid">
+          <div class="form-group">
+            <label for="req-title-fil">Title (Filipino)</label>
+            <input id="req-title-fil" class="input-md" title="Short requirement title shown to residents in Filipino" required />
+          </div>
+          <div class="form-group">
+            <label for="req-title-en">Title (English)</label>
+            <input id="req-title-en" class="input-md" title="Short requirement title shown to residents in English" required />
+          </div>
         </div>
         <div class="portal-form-grid">
           <div class="form-group"><label for="req-det-fil">Details (Filipino)</label><textarea id="req-det-fil" class="textarea-md" required></textarea></div>
@@ -170,30 +309,52 @@
           <button type="button" id="btn-reset-req-form" class="btn btn-outline btn-sm">Clear</button>
         </div>
       </form>
+      <div class="table-toolbar">
+        <label for="req-filter-type">Filter by Document Type</label>
+        <select id="req-filter-type" class="select-md">
+          <option value="all">All</option>
+        </select>
+      </div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>Doc Type</th><th>Order</th><th>Title (Filipino)</th><th>Placeholder?</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Doc Type</th><th>Order</th><th>Titles (FIL / EN)</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody id="reqs-tbody"></tbody>
         </table>
       </div>
     </section>
 
-    <!-- 5. LANGUAGE & LABELS -->
     <section id="tab-labels" class="panel-card hidden">
-      <div class="panel-header"><h2 style="margin: 0;">Supported Language &amp; UI Labels</h2></div>
+      <div class="panel-header">
+        <div>
+          <h2 style="margin: 0;">Supported Language &amp; UI Labels</h2>
+          <p class="panel-subtitle">
+            These bilingual texts appear across the resident kiosk and the voice and review prompts. Editing a
+            label updates what residents see in both Filipino and English.
+          </p>
+        </div>
+      </div>
+      <div class="table-toolbar">
+        <label for="label-search">Search labels</label>
+        <input id="label-search" type="search" class="input-md" placeholder="Filter by key or text (e.g. welcome, pdf, voice)" />
+      </div>
       <div class="table-wrap">
-        <table class="data-table">
+        <table class="data-table labels-table">
           <thead><tr><th>Key</th><th>Filipino Text</th><th>English Text</th><th>Save</th></tr></thead>
           <tbody id="labels-tbody"></tbody>
         </table>
       </div>
     </section>
 
-    <!-- 6. AUDIT LOGS -->
     <section id="tab-audit" class="panel-card hidden">
       <div class="panel-header">
         <h2 style="margin: 0;">System Audit Logs (Non-PII)</h2>
         <button type="button" id="btn-refresh-audit" class="btn btn-secondary btn-sm">Refresh</button>
+      </div>
+      <div class="table-toolbar">
+        <label for="admin-audit-filter">Filter by Action</label>
+        <select id="admin-audit-filter" class="select-md">
+          <option value="">All actions</option>
+        </select>
       </div>
       <div class="table-wrap">
         <table class="data-table">
@@ -201,10 +362,205 @@
           <tbody id="admin-audit-tbody"></tbody>
         </table>
       </div>
+      <div class="table-toolbar" style="justify-content: space-between; margin-top: 12px; margin-bottom: 0;">
+        <button type="button" id="admin-audit-prev" class="btn btn-outline btn-sm">Previous</button>
+        <span id="admin-audit-status" class="table-muted"></span>
+        <button type="button" id="admin-audit-next" class="btn btn-outline btn-sm">Next</button>
+      </div>
+    </section>
+
+    <section id="tab-dbroles" class="panel-card hidden">
+      <div class="panel-header">
+        <h2 style="margin: 0;">Database Roles &amp; Privileges</h2>
+        <button type="button" id="btn-refresh-dbroles" class="btn btn-secondary btn-sm">Refresh</button>
+      </div>
+      <p class="section-subtitle" style="margin-top: 0;">
+        Manage PostgreSQL roles and their privileges on the <code>gabai</code> (audit / DBA) and
+        <code>gabai_app</code> (application) schemas. Every statement shown below is executed against
+        the live database.
+      </p>
+
+      <h3 class="panel-subtitle">Existing Roles</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Role</th><th>Login</th><th>Superuser</th><th>Create DB</th><th>Create Role</th></tr>
+          </thead>
+          <tbody id="db-roles-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="portal-form-grid" style="margin-top: 18px; align-items: start;">
+        <div class="panel-card" style="box-shadow: none;">
+          <h3 class="panel-subtitle" style="margin-bottom: 10px;">Create Role</h3>
+          <form id="db-role-form" class="portal-form-grid" style="grid-template-columns: 1fr; margin-bottom: 0;">
+            <div class="form-group">
+              <label for="db-role-name">Role name</label>
+              <input id="db-role-name" class="input-md" placeholder="e.g. gabai_reader"
+                     pattern="[A-Za-z_][A-Za-z0-9_]*" required />
+            </div>
+            <div class="form-group">
+              <label for="db-role-password">Password <span class="field-hint">(optional)</span></label>
+              <input id="db-role-password" class="input-md" placeholder="leave blank for no password" />
+            </div>
+            <div class="rule-checks">
+              <label><input type="checkbox" id="db-role-login" checked /> LOGIN</label>
+              <label><input type="checkbox" id="db-role-createdb" /> CREATEDB</label>
+              <label><input type="checkbox" id="db-role-createrole" /> CREATEROLE</label>
+            </div>
+            <div class="table-toolbar" style="margin: 0;">
+              <button type="button" id="btn-db-role-preview" class="btn btn-outline btn-sm">Preview SQL</button>
+              <button type="submit" class="btn btn-primary btn-sm">Create Role</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel-card" style="box-shadow: none;">
+          <h3 class="panel-subtitle" style="margin-bottom: 10px;">Grant / Revoke Privileges</h3>
+          <form id="db-priv-form" class="portal-form-grid" style="grid-template-columns: 1fr; margin-bottom: 0;">
+            <div class="form-group">
+              <label for="db-priv-role">Role</label>
+              <select id="db-priv-role" class="select-md"></select>
+            </div>
+            <div class="form-group">
+              <label for="db-priv-kind">Object kind</label>
+              <select id="db-priv-kind" class="select-md">
+                <option value="SCHEMA">Schema</option>
+                <option value="ALL_TABLES">All tables in schema</option>
+                <option value="TABLE">Specific table</option>
+                <option value="ALL_SEQUENCES">All sequences in schema</option>
+                <option value="SEQUENCE">Specific sequence</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="db-priv-schema">Schema</label>
+              <select id="db-priv-schema" class="select-md">
+                <option value="gabai_app">gabai_app (application)</option>
+                <option value="gabai">gabai (audit / DBA)</option>
+              </select>
+            </div>
+            <div class="form-group hidden" id="db-priv-object-wrap">
+              <label for="db-priv-object">Object</label>
+              <select id="db-priv-object" class="select-md"></select>
+            </div>
+            <div class="form-group">
+              <label>Privileges</label>
+              <div id="db-priv-options" class="rule-checks"></div>
+            </div>
+            <div class="table-toolbar" style="margin: 0;">
+              <button type="button" id="btn-db-priv-preview" class="btn btn-outline btn-sm">Preview SQL</button>
+              <button type="button" id="btn-db-grant" class="btn btn-primary btn-sm">Grant</button>
+              <button type="button" id="btn-db-revoke" class="btn btn-danger btn-sm">Revoke</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <h3 class="panel-subtitle" style="margin-top: 22px;">
+        Privileges of <span id="db-priv-current" class="badge badge-neutral">(select a role)</span>
+      </h3>
+      <div id="db-priv-summary" class="table-wrap">
+        <p class="table-muted">Choose a role above to view its schema, table, and sequence privileges.</p>
+      </div>
+
+      <h3 class="panel-subtitle" style="margin-top: 22px;">Generated / Executed SQL</h3>
+      <div id="db-sql-alert" class="alert alert-error hidden" style="margin-bottom: 10px;"></div>
+      <pre id="db-sql-output" class="sql-output">-- Preview or run a statement to see the generated SQL here.</pre>
+    </section>
+
+    <section id="tab-dbhealth" class="panel-card hidden">
+      <div class="panel-header">
+        <h2 style="margin: 0;">Database High Availability</h2>
+        <button type="button" id="btn-refresh-dbhealth" class="btn btn-secondary btn-sm">Refresh</button>
+      </div>
+      <p class="section-subtitle" style="margin-top: 0;">
+        Live status of the PostgreSQL streaming-replication topology: the writable
+        <strong>primary</strong> and its read-only <strong>standby</strong> replica, including the
+        current replication lag. This panel is read-only &mdash; nothing here changes the database.
+      </p>
+
+      <div id="dbhealth-alert" class="alert alert-error hidden" style="margin-bottom: 14px;"></div>
+
+      <div class="ha-headline">
+        <span class="ha-label">Overall status</span>
+        <span id="dbhealth-status" class="badge badge-neutral">Checking&hellip;</span>
+        <span id="dbhealth-checked" class="table-muted"></span>
+      </div>
+
+      <div class="ha-grid">
+        <div class="kpi-card">
+          <div class="ha-node-head">
+            <span class="ha-node-title">Primary node</span>
+            <span id="dbhealth-primary-role" class="badge badge-neutral">&mdash;</span>
+          </div>
+          <dl id="dbhealth-primary-meta" class="ha-meta"></dl>
+        </div>
+
+        <div class="kpi-card">
+          <div class="ha-node-head">
+            <span class="ha-node-title">Standby node</span>
+            <span id="dbhealth-standby-role" class="badge badge-neutral">&mdash;</span>
+          </div>
+          <dl id="dbhealth-standby-meta" class="ha-meta"></dl>
+        </div>
+      </div>
+
+      <h3 class="panel-subtitle">Replication health</h3>
+      <div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
+        <div class="kpi-card">
+          <div class="kpi-label">Streaming state</div>
+          <div class="kpi-value" id="dbhealth-streaming">&mdash;</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Replication lag</div>
+          <div class="kpi-value" id="dbhealth-lag">&mdash;</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Replica connections</div>
+          <div class="kpi-value" id="dbhealth-replicas-count">&mdash;</div>
+        </div>
+      </div>
+
+      <h3 class="panel-subtitle">Failover readiness</h3>
+      <div class="ha-failover">
+        <span id="dbhealth-failover-badge" class="badge badge-neutral">Checking&hellip;</span>
+        <span id="dbhealth-failover-note" class="table-muted">
+          Can the standby take over right now with no data loss?
+        </span>
+      </div>
+      <ul id="dbhealth-failover-checks" class="ha-checklist"></ul>
+
+      <h3 class="panel-subtitle">Replication connections (pg_stat_replication)</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Application</th><th>Client</th><th>State</th><th>Sync</th><th>Sent LSN</th><th>Replay LSN</th><th>Lag</th></tr>
+          </thead>
+          <tbody id="dbhealth-replicas-tbody"></tbody>
+        </table>
+      </div>
     </section>
   </main>
 
-  <script src="/static/js/api-client.js"></script>
-  <script src="/static/js/admin-app.js"></script>
+  <div id="cleanup-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cleanup-modal-title">
+    <div class="modal-card" style="max-width: 520px;">
+      <div class="panel-header">
+        <h2 id="cleanup-modal-title" style="margin: 0;">Confirm Privacy Cleanup</h2>
+        <button type="button" id="cleanup-modal-close" class="btn btn-outline btn-sm">Close</button>
+      </div>
+      <p class="cleanup-hint" style="text-align: left; max-width: none;">
+        This permanently deletes resident answers, raw speech transcripts, and generated PDF files for every
+        session whose <strong>24-hour</strong> retention window has expired. This action cannot be undone.
+      </p>
+      <div id="cleanup-modal-error" class="alert alert-error hidden"></div>
+      <div style="display: flex; gap: 10px; margin-top: 18px;">
+        <button type="button" id="cleanup-modal-confirm" class="btn btn-danger">Yes, Run Cleanup</button>
+        <button type="button" id="cleanup-modal-cancel" class="btn btn-outline">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/api-client.js?v=10"></script>
+  <script src="/static/js/admin-app.js?v=11"></script>
 </body>
 </html>

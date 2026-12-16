@@ -2,10 +2,10 @@
 
 from typing import Optional
 
-from app.models import FormAnswer, FormField, RequestSession
+from app.db import Row
 
 
-def get_ordered_active_fields(session: RequestSession) -> list[FormField]:
+def get_ordered_active_fields(session: Row) -> list[Row]:
     """Return active form fields sorted by question order."""
     return sorted(
         [f for f in session.template.fields if f.is_active],
@@ -13,14 +13,14 @@ def get_ordered_active_fields(session: RequestSession) -> list[FormField]:
     )
 
 
-def get_answers_map(session: RequestSession) -> dict[int, FormAnswer]:
-    """Map field_id -> FormAnswer for quick lookup."""
+def get_answers_map(session: Row) -> dict[int, Row]:
+    """Map field_id -> answer row for quick lookup."""
     return {ans.field_id: ans for ans in session.answers}
 
 
 def get_next_unanswered_index(
-    fields: list[FormField],
-    answers_map: dict[int, FormAnswer],
+    fields: list[Row],
+    answers_map: dict[int, Row],
 ) -> Optional[int]:
     """Return 0-based index of the first required/unanswered field, or None if complete."""
     for idx, field in enumerate(fields):
